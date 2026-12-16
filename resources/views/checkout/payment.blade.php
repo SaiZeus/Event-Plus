@@ -212,30 +212,111 @@
                                 </div>
                             </div>
 
-                            {{-- GROUP BUY: shown only for group buy orders --}}
-@if($order->isGroupBuy())
-    <div class="pay-fact">
-        <span class="pay-fact__icon" aria-hidden="true"><i class="fas fa-users"></i></span>
-        <div>
-            <dt>Group buy</dt>
-            <dd>
-                {{ $order->group_buy_name ?: $order->group_buy_quantity . '-ticket group' }}
-                ({{ $order->group_buy_quantity }} tickets)
-            </dd>
-        </div>
-    </div>
+                            {{-- REGISTRATION TYPE --}}
+                            <div class="pay-fact">
+                                <span class="pay-fact__icon" aria-hidden="true">
+                                    <i class="fas {{ $order->isGroupBuy() ? 'fa-users' : 'fa-user' }}"></i>
+                                </span>
+                                <div>
+                                    <dt>Registration type</dt>
+                                    <dd>{{ $order->isGroupBuy() ? 'Group Buy' : 'Individual' }}</dd>
+                                </div>
+                            </div>
 
-    <div class="pay-fact">
-        <span class="pay-fact__icon" aria-hidden="true"><i class="fas fa-tag"></i></span>
-        <div>
-            <dt>Group discount</dt>
-            <dd>- {{ number_format($order->group_buy_discount, 2) }} MMK</dd>
-        </div>
-    </div>
-@endif
+                            {{-- GROUP BUY DETAILS --}}
+                            @if($order->isGroupBuy())
+                                <div class="pay-fact">
+                                    <span class="pay-fact__icon" aria-hidden="true">
+                                        <i class="fas fa-tag"></i>
+                                    </span>
+                                    <div>
+                                        <dt>Group deal</dt>
+                                        <dd>{{ $order->group_buy_name ?: 'Group Buy' }}</dd>
+                                    </div>
+                                </div>
+
+                                @if(filled($order->group_name))
+                                    <div class="pay-fact">
+                                        <span class="pay-fact__icon" aria-hidden="true">
+                                            <i class="fas fa-users-cog"></i>
+                                        </span>
+                                        <div>
+                                            <dt>Custom group name</dt>
+                                            <dd>{{ $order->group_name }}</dd>
+                                        </div>
+                                    </div>
+                                @endif
+
+                                <div class="pay-fact">
+                                    <span class="pay-fact__icon" aria-hidden="true">
+                                        <i class="fas fa-ticket-alt"></i>
+                                    </span>
+                                    <div>
+                                        <dt>Group tickets</dt>
+                                        <dd>{{ $order->group_buy_quantity }} tickets</dd>
+                                    </div>
+                                </div>
+
+                                @if((float) $order->group_buy_discount > 0)
+                                    <div class="pay-fact">
+                                        <span class="pay-fact__icon" aria-hidden="true">
+                                            <i class="fas fa-percent"></i>
+                                        </span>
+                                        <div>
+                                            <dt>Group Buy discount</dt>
+                                            <dd>- {{ number_format((float) $order->group_buy_discount, 2) }} MMK</dd>
+                                        </div>
+                                    </div>
+                                @endif
+                            @endif
+
+                            {{-- PROMO CODE DETAILS (promo discounts are stored per attendee) --}}
+                            @php
+                                $orderAttendees = $order->attendees ?? collect();
+
+                                $promoAttendees = $orderAttendees->filter(function ($attendee) {
+                                    return !empty($attendee->promo_code_id);
+                                });
+
+                                $promoGroups = $promoAttendees->groupBy('promo_code_id');
+                            @endphp
+
+                            @foreach($promoGroups as $promoCodeId => $promoGroupAttendees)
+                                @php
+                                    $promoAttendee = $promoGroupAttendees->first();
+                                    $promoCode = $promoAttendee->promoCode ?? null;
+                                    $promoDiscountTotal = $promoGroupAttendees->sum(function ($attendee) {
+                                        return (float) ($attendee->discount_amount ?? 0);
+                                    });
+                                @endphp
+
+                                <div class="pay-fact">
+                                    <span class="pay-fact__icon" aria-hidden="true">
+                                        <i class="fas fa-ticket-alt"></i>
+                                    </span>
+                                    <div>
+                                        <dt>Promo code</dt>
+                                        <dd>{{ $promoCode->code ?? 'Applied promo code' }}</dd>
+                                    </div>
+                                </div>
+
+                                @if($promoDiscountTotal > 0)
+                                    <div class="pay-fact">
+                                        <span class="pay-fact__icon" aria-hidden="true">
+                                            <i class="fas fa-percent"></i>
+                                        </span>
+                                        <div>
+                                            <dt>Promo discount</dt>
+                                            <dd>- {{ number_format($promoDiscountTotal, 2) }} MMK</dd>
+                                        </div>
+                                    </div>
+                                @endif
+                            @endforeach
 
                             <div class="pay-fact">
-                                <span class="pay-fact__icon" aria-hidden="true"><i class="fas fa-receipt"></i></span>
+                                <span class="pay-fact__icon" aria-hidden="true">
+                                    <i class="fas fa-receipt"></i>
+                                </span>
                                 <div>
                                     <dt>Amount due</dt>
                                     <dd>{{ $amount }} MMK</dd>

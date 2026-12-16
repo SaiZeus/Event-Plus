@@ -290,16 +290,18 @@
                     </div>
 
                     <div class="pc-field">
-                        <label for="code">Code or prefix</label>
+                        <label for="code">4-character prefix</label>
                         <input type="text" id="code" name="code" value="{{ old('code') }}" required
-                               placeholder="e.g. KBZ or RUN2026" class="pc-input upper" autocomplete="off">
-                        <p class="pc-hint">Letters and numbers. Shown in uppercase.</p>
+                               minlength="4" maxlength="4" pattern="[A-Za-z0-9]{4}"
+                               title="Enter exactly 4 letters or numbers"
+                               placeholder="e.g. CBDA" class="pc-input upper" autocomplete="off">
+                        <p class="pc-hint">Exactly 4 letters or numbers. Each code gets a unique random 4-character suffix (e.g. CBDA-XQ2G).</p>
                     </div>
 
                     <div class="pc-field" id="pc-qty-field">
                         <label for="promo_quantity">How many codes?</label>
                         <input type="number" id="promo_quantity" name="promo_quantity" value="{{ old('promo_quantity', 1) }}" min="1" max="500" class="pc-input">
-                        <p class="pc-hint">1 to 500. More than one creates a batch from your prefix.</p>
+                        <p class="pc-hint">1 to 500. Each generated code gets a different random suffix.</p>
                     </div>
 
                     <div class="pc-field" id="pc-uses-field">
@@ -598,8 +600,8 @@
 
         /* summary */
         var code = (codeInput.value || '').trim().toUpperCase();
-        if (!code || isNaN(val)) {
-            preview.textContent = 'Fill in the code and discount to see a summary.';
+        if (!/^[A-Z0-9]{4}$/.test(code) || isNaN(val)) {
+            preview.textContent = 'Enter a 4-character prefix and discount to see a summary.';
             return;
         }
         var off   = isPct ? val + '%' : fmt(val) + ' MMK';
@@ -613,8 +615,8 @@
         t.appendChild(document.createTextNode(qty > 1 ? 'Create ' : 'Create '));
         var s1 = document.createElement('strong'); s1.textContent = qty + (qty > 1 ? ' codes' : ' code');
         t.appendChild(s1);
-        t.appendChild(document.createTextNode(qty > 1 ? ' starting with ' : ' named '));
-        var s2 = document.createElement('strong'); s2.textContent = code;
+        t.appendChild(document.createTextNode(' using prefix '));
+        var s2 = document.createElement('strong'); s2.textContent = code + '-XXXX';
         t.appendChild(s2);
         t.appendChild(document.createTextNode(', each giving '));
         var s3 = document.createElement('strong'); s3.textContent = off + ' off';
@@ -625,7 +627,7 @@
 
     codeInput.addEventListener('input', function () {
         var pos = codeInput.selectionStart;
-        codeInput.value = codeInput.value.toUpperCase().replace(/\s+/g, '');
+        codeInput.value = codeInput.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 4);
         try { codeInput.setSelectionRange(pos, pos); } catch (e) {}
         refresh();
     });

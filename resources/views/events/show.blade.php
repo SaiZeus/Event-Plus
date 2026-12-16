@@ -423,9 +423,22 @@
 
                                 </div>
 
-                                <h2 class="ev-h">Choose your tickets</h2>
+                                <h2 class="ev-h">Choose your registration type</h2>
 
-                                <div class="ev-cats">
+                                <div class="ev-registration-modes" id="ev-registration-modes" role="group" aria-label="Registration type">
+                                    <button type="button" class="ev-registration-mode is-active" data-mode="individual" aria-pressed="true">
+                                        <i class="fas fa-user" aria-hidden="true"></i>
+                                        <span><strong>Individual</strong><small>Buy tickets individually</small></span>
+                                    </button>
+                                    @if($groupBuys->isNotEmpty())
+                                        <button type="button" class="ev-registration-mode" data-mode="group" aria-pressed="false">
+                                            <i class="fas fa-users" aria-hidden="true"></i>
+                                            <span><strong>Group Buy</strong><small>Choose a group deal and save per ticket</small></span>
+                                        </button>
+                                    @endif
+                                </div>
+
+                                <div class="ev-cats" id="ev-ticket-categories">
 
                                     @foreach($event->ticketCategories as $category)
 
@@ -528,8 +541,8 @@
                                     <div class="ev-gb" id="ev-gb">
 
                                         <div class="ev-gb__head">
-                                            <h3>Buying as a group?</h3>
-                                            <p>Pick a deal to save when you buy tickets together. Or skip this and buy single tickets above.</p>
+                                            <h3>Choose your Group Buy deal</h3>
+                                            <p>Select a deal to automatically add its minimum number of tickets. You can add more tickets afterward; your selected deal will stay the same.</p>
                                         </div>
 
                                         <div class="ev-gb__list">
@@ -539,6 +552,10 @@
                                                 @php
                                                     $dealQty  = (int) $deal['quantity'];
                                                     $dealName = filled($deal['name']) ? $deal['name'] : $dealQty . '-ticket group';
+                                                    $dealDiscountType = $deal['discount_type'] ?? 'fixed';
+                                                    $dealDiscountText = $dealDiscountType === 'percentage'
+                                                        ? $formatMoney($deal['discount_amount']) . '%'
+                                                        : $formatMoney($deal['discount_amount']) . ' MMK';
 
                                                     if ($deal['ticket_scope'] === 'selected_categories') {
                                                         $dealScopeNames = collect($deal['allowed_ticket_category_ids'] ?? [])
@@ -559,8 +576,8 @@
                                                     aria-pressed="false"
                                                 >
                                                     <span class="ev-gb-deal__name">{{ $dealName }}</span>
-                                                    <span class="ev-gb-deal__save">Save {{ $formatMoney($deal['discount_amount']) }} MMK</span>
-                                                    <span class="ev-gb-deal__meta">Buy {{ $dealQty }} tickets. {{ $dealScopeText }}.</span>
+                                                    <span class="ev-gb-deal__save">Save {{ $dealDiscountText }} per ticket</span>
+                                                    <span class="ev-gb-deal__meta">Minimum {{ $dealQty }} tickets. {{ $dealScopeText }}.</span>
                                                     <span class="ev-gb-deal__state">Select</span>
                                                 </button>
 
@@ -590,10 +607,24 @@
 
                                     <input type="hidden" name="event_id" id="event_id" value="{{ $event->id }}">
 
-                                    {{-- GROUP BUY: set by the script when a deal is chosen --}}
+                                    {{-- GROUP BUY: selected deal and customer-entered group name --}}
                                     <input type="hidden" name="group_buy_id" id="group_buy_id" value="" disabled>
 
                                     <h2 class="ev-h ev-h--plain">Participant details</h2>
+
+                                    <div id="group-name-field" class="mb-4" style="display: none;">
+                                        <label for="group_name" class="form-label">Group name <span class="required-star">*</span></label>
+                                        <input
+                                            type="text"
+                                            name="group_name"
+                                            id="group_name"
+                                            class="form-control"
+                                            maxlength="255"
+                                            placeholder="Enter your group or team name"
+                                            disabled
+                                        >
+                                        <small class="text-muted">This name will identify your group registration.</small>
+                                    </div>
 
                                     <div id="attendee-forms-container"></div>
 
@@ -1545,7 +1576,68 @@ html {
 }
 
 
+.tshirt-stock-message {
+    display: block;
+    margin-top: 0.35rem;
+    color: var(--ev-muted);
+    font-size: 0.82rem;
+}
+
+/* ---------- Registration type ---------- */
+
+.ev-registration-modes {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.85rem;
+    margin: 0 0 1.4rem;
+}
+
+.ev-registration-mode {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    width: 100%;
+    padding: 1rem 1.1rem;
+    border: 1.5px solid var(--ev-field);
+    border-radius: 16px;
+    background: #fff;
+    color: var(--ev-ink);
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ev-registration-mode > i {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.7rem;
+    height: 2.7rem;
+    border-radius: 12px;
+    background: #f3edfc;
+    color: var(--ev-violet);
+    font-size: 1.1rem;
+}
+
+.ev-registration-mode span { display: grid; gap: 0.15rem; }
+.ev-registration-mode strong { font-size: 1rem; }
+.ev-registration-mode small { color: var(--ev-muted); font-size: 0.85rem; }
+
+.ev-registration-mode:hover,
+.ev-registration-mode.is-active {
+    border-color: var(--ev-pink);
+    background: #fdf2f8;
+    box-shadow: 0 0 0 3px rgba(219, 39, 119, 0.10);
+}
+
+.ev-registration-mode.is-active > i { background: var(--ev-pink); color: #fff; }
+.ev-registration-mode:focus-visible { outline: 3px solid var(--ev-violet); outline-offset: 2px; }
+
 /* ---------- Group buy deals ---------- */
+
+.ev-gb[hidden] {
+    display: none !important;
+}
 
 .ev-gb {
     margin-top: 1.75rem;
@@ -2183,6 +2275,17 @@ const enabledFields = {!! \Illuminate\Support\Js::from($event->enabled_fields ??
 ]) !!};
 
 const eventTshirtSizes = {!! \Illuminate\Support\Js::from($event->tshirt_sizes ?? ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL']) !!};
+const enableTshirt = {!! \Illuminate\Support\Js::from((bool) ($event->enable_tshirt ?? false)) !!};
+const tshirtInventoryMode = {!! \Illuminate\Support\Js::from($event->tshirt_inventory_mode ?? 'shared') !!};
+const eventTshirtStocks = {!! \Illuminate\Support\Js::from(
+    ($event->tshirtStocks ?? collect())->map(function ($stock) {
+        return [
+            'ticket_category_id' => $stock->ticket_category_id,
+            'size' => $stock->size,
+            'quantity' => (int) $stock->quantity,
+        ];
+    })->values()->all()
+) !!};
 
 const enableBibNumber = {!! \Illuminate\Support\Js::from((bool) ($event->enable_bib_number ?? true)) !!};
 
@@ -2300,15 +2403,21 @@ document.addEventListener('DOMContentLoaded', function () {
 
     /* ---------------------------------------------------------
        GROUP BUY
-       A deal fixes the number of tickets and which ticket types
-       can be mixed. The server checks everything again at checkout.
+       The selected deal sets the minimum ticket count. Customers
+       can add more tickets without changing the selected deal.
+       The server checks eligibility and pricing again at checkout.
     --------------------------------------------------------- */
     const groupBuyDeals = {!! \Illuminate\Support\Js::from($groupBuys->values()->all()) !!};
 
     const dealButtons = document.querySelectorAll('.ev-gb-deal');
+    const registrationModeButtons = document.querySelectorAll('.ev-registration-mode');
+    const groupBuyPanel = document.getElementById('ev-gb');
+    let registrationMode = 'individual';
     const dealStatus = document.getElementById('ev-gb-status');
     const dealClear = document.getElementById('ev-gb-clear');
     const groupBuyInput = document.getElementById('group_buy_id');
+    const groupNameField = document.getElementById('group-name-field');
+    const groupNameInput = document.getElementById('group_name');
     const submitButton = checkoutForm ? checkoutForm.querySelector('[type="submit"]') : null;
     let activeDeal = null;
 
@@ -2369,9 +2478,10 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function dealBlocksAdd(catId) {
+        if (registrationMode === 'group' && !activeDeal) return true;
         if (!activeDeal) return false;
 
-        return getTotalSelectedTickets() >= activeDeal.quantity || dealLocksCategory(catId);
+        return dealLocksCategory(catId);
     }
 
     function selectionFitsDeal(deal) {
@@ -2389,7 +2499,6 @@ document.addEventListener('DOMContentLoaded', function () {
             if (!dealCategoryAllowed(deal, input.getAttribute('data-id'))) ok = false;
         });
 
-        if (total > deal.quantity) ok = false;
         if (deal.ticket_scope === 'same_category' && used > 1) ok = false;
 
         return ok;
@@ -2442,39 +2551,136 @@ document.addEventListener('DOMContentLoaded', function () {
                 ? 'Choose ' + need + ' tickets of the same type.'
                 : 'Choose ' + need + ' tickets from: ' + dealCategoryNames(activeDeal).join(', ') + '.';
         } else if (total < need) {
-            message = total + ' of ' + need + ' tickets chosen. Add ' + (need - total) + ' more to get the discount.';
+            message = total + ' of ' + need + ' minimum tickets chosen. Add ' + (need - total) + ' more to qualify.';
         } else {
-            message = 'Group of ' + need + ' ready. You save ' + formatMoney(activeDeal.discount_amount) + ' MMK.';
+            const discountText = activeDeal.discount_type === 'percentage'
+                ? formatMoney(activeDeal.discount_amount) + '%'
+                : formatMoney(activeDeal.discount_amount) + ' MMK';
+            message = total + ' tickets selected. Your ' + need + '+ ticket group qualifies for ' + discountText + ' off.';
         }
 
         dealStatus.textContent = message;
         dealStatus.hidden = false;
-        dealStatus.classList.toggle('is-ready', total === need);
+        dealStatus.classList.toggle('is-ready', total >= need);
     }
 
     // The continue button waits until the group is complete.
     function updateSubmitState() {
         if (!submitButton) return;
 
-        submitButton.disabled = !!activeDeal && getTotalSelectedTickets() !== activeDeal.quantity;
+        submitButton.disabled = registrationMode === 'group' &&
+            (!activeDeal || getTotalSelectedTickets() < activeDeal.quantity);
     }
+
+    function fillMinimumTickets(deal) {
+        qtyInputs.forEach(function (input) { input.value = 0; });
+
+        let remaining = parseInt(deal.quantity, 10);
+
+        if (deal.ticket_scope === 'same_category') {
+            const suitableCategory = Array.prototype.find.call(qtyInputs, function (input) {
+                return dealCategoryAllowed(deal, input.getAttribute('data-id')) &&
+                    parseInt(input.getAttribute('data-max') || 0, 10) >= remaining &&
+                    parseInt(input.getAttribute('data-event-max') || 0, 10) >= remaining;
+            });
+
+            if (!suitableCategory) return false;
+            suitableCategory.value = remaining;
+            return true;
+        }
+
+        for (const input of qtyInputs) {
+            if (!dealCategoryAllowed(deal, input.getAttribute('data-id'))) continue;
+
+            const categoryMax = parseInt(input.getAttribute('data-max') || 0, 10);
+            const eventMax = parseInt(input.getAttribute('data-event-max') || 0, 10);
+            const available = Math.max(0, Math.min(categoryMax, eventMax));
+            const take = Math.min(remaining, available);
+
+            if (take > 0) {
+                input.value = take;
+                remaining -= take;
+            }
+            if (remaining <= 0) break;
+        }
+
+        return remaining <= 0;
+    }
+
+    function setRegistrationMode(mode) {
+        registrationMode = mode;
+
+        registrationModeButtons.forEach(function (button) {
+            const selected = button.getAttribute('data-mode') === mode;
+            button.classList.toggle('is-active', selected);
+            button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        });
+
+        if (groupBuyPanel) groupBuyPanel.hidden = mode !== 'group';
+
+        if (mode === 'individual') {
+            setDeal(null);
+        } else {
+            qtyInputs.forEach(function (input) { input.value = 0; });
+            activeDeal = null;
+            if (groupBuyInput) {
+                groupBuyInput.value = '';
+                groupBuyInput.disabled = true;
+            }
+            if (groupNameField && groupNameInput) {
+                groupNameField.style.display = 'none';
+                groupNameInput.disabled = true;
+                groupNameInput.required = false;
+                groupNameInput.value = '';
+            }
+            renderForms();
+            updateButtonStates();
+        }
+    }
+
+    registrationModeButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            setRegistrationMode(button.getAttribute('data-mode'));
+        });
+    });
 
     function setDeal(deal) {
         activeDeal = deal;
-
-        // Promo codes can't be mixed with a group buy.
-        appliedPromos = {};
 
         if (groupBuyInput) {
             groupBuyInput.disabled = !deal;
             groupBuyInput.value = deal ? deal.id : '';
         }
 
-        if (deal && !selectionFitsDeal(deal)) {
-            qtyInputs.forEach(function (input) { input.value = 0; });
+        if (groupNameField && groupNameInput) {
+            groupNameField.style.display = deal ? 'block' : 'none';
+            groupNameInput.disabled = !deal;
+            groupNameInput.required = !!deal;
+            if (!deal) groupNameInput.value = '';
+        }
+
+        if (deal) {
+            if (!fillMinimumTickets(deal)) {
+                activeDeal = null;
+                if (groupBuyInput) {
+                    groupBuyInput.value = '';
+                    groupBuyInput.disabled = true;
+                }
+                if (groupNameField && groupNameInput) {
+                    groupNameField.style.display = 'none';
+                    groupNameInput.disabled = true;
+                    groupNameInput.required = false;
+                }
+                if (dealStatus) {
+                    dealStatus.hidden = false;
+                    dealStatus.textContent = 'There are not enough available tickets to start this deal.';
+                    dealStatus.classList.remove('is-ready');
+                }
+            }
             renderForms();
         } else {
-            calculateTotals();
+            qtyInputs.forEach(function (input) { input.value = 0; });
+            renderForms();
         }
 
         updateButtonStates();
@@ -2524,6 +2730,56 @@ document.addEventListener('DOMContentLoaded', function () {
         }).observe(checkoutSection);
     }
 
+    // Recalculate T-shirt availability across every participant form.
+    // A size can be selected only as many times as its remaining stock.
+    function updateTshirtSizeAvailability() {
+        if (!enableTshirt || !container) return;
+
+        const selects = Array.from(container.querySelectorAll('.attendee-tshirt-size'));
+
+        function stockFor(select, size) {
+            const categoryId = select.getAttribute('data-category-id');
+
+            return eventTshirtStocks.find(row =>
+                String(row.size).toUpperCase() === String(size).toUpperCase() &&
+                (tshirtInventoryMode === 'shared'
+                    ? row.ticket_category_id === null
+                    : String(row.ticket_category_id) === String(categoryId))
+            );
+        }
+
+        selects.forEach(select => {
+            Array.from(select.options).forEach(option => {
+                if (!option.value) return;
+
+                const stock = stockFor(select, option.value);
+                const totalAvailable = stock ? Math.max(0, parseInt(stock.quantity || 0, 10)) : 0;
+
+                const selectedByOtherAttendees = selects.filter(other =>
+                    other !== select &&
+                    other.value &&
+                    String(other.value).toUpperCase() === String(option.value).toUpperCase() &&
+                    (tshirtInventoryMode === 'shared' ||
+                        String(other.getAttribute('data-category-id')) === String(select.getAttribute('data-category-id')))
+                ).length;
+
+                const isSelectedHere = select.value === option.value;
+                const isFull = totalAvailable <= selectedByOtherAttendees;
+
+                option.disabled = !isSelectedHere && isFull;
+                option.textContent = option.value + (isFull && !isSelectedHere ? ' — Full' : '');
+            });
+        });
+    }
+
+    if (container) {
+        container.addEventListener('change', function (event) {
+            if (event.target.matches('.attendee-tshirt-size')) {
+                updateTshirtSizeAvailability();
+            }
+        });
+    }
+
     function updateButtonStates() {
         const totalSelectedTickets = getTotalSelectedTickets();
 
@@ -2547,7 +2803,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const input = document.getElementById('qty-' + id);
             if (!input) return;
 
-            button.disabled = parseInt(input.value || 0) <= 0;
+            button.disabled = parseInt(input.value || 0) <= 0 ||
+                (registrationMode === 'group' && activeDeal && totalSelectedTickets <= activeDeal.quantity);
         });
 
         updateDealUI();
@@ -2580,7 +2837,9 @@ document.addEventListener('DOMContentLoaded', function () {
             const input = document.getElementById('qty-' + id);
             if (!input) return;
 
-            if (parseInt(input.value) > 0) {
+            const currentTotal = getTotalSelectedTickets();
+            if (parseInt(input.value) > 0 &&
+                !(registrationMode === 'group' && activeDeal && currentTotal <= activeDeal.quantity)) {
                 input.value = parseInt(input.value) - 1;
                 renderForms();
                 updateButtonStates();
@@ -2622,8 +2881,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (checkoutForm) {
         checkoutForm.addEventListener('submit', function (e) {
-            // GROUP BUY: the group must be complete before moving on.
-            if (activeDeal && getTotalSelectedTickets() !== activeDeal.quantity) {
+            // GROUP BUY: at least the deal's minimum quantity is required.
+            if (activeDeal && getTotalSelectedTickets() < activeDeal.quantity) {
                 e.preventDefault();
                 return;
             }
@@ -2698,13 +2957,6 @@ document.addEventListener('DOMContentLoaded', function () {
         const msgBox = document.getElementById(`promo_msg_${index}`);
         const btn = document.querySelector(`.btn-apply-attendee-promo[data-index="${index}"]`);
         const catIdInput = document.querySelector(`input[name="attendees[${index}][ticket_category_id]"]`);
-
-        // GROUP BUY: promo codes can't be used together with a group buy.
-        if (activeDeal) {
-            msgBox.textContent = 'Promo codes cannot be used with a group buy.';
-            msgBox.className = 'mt-1 text-danger small';
-            return;
-        }
 
         const code = promoInput.value.trim().toUpperCase();
         const eventId = document.getElementById('event_id').value;
@@ -2858,33 +3110,30 @@ document.addEventListener('DOMContentLoaded', function () {
         if (!container) return;
 
         let subtotal = 0;
-        let totalDiscount = 0;
+        let promoDiscountTotal = 0;
+        let groupDiscountTotal = 0;
         const cards = container.querySelectorAll('.attendee-card');
+        const groupQualifies = registrationMode === 'group' &&
+            activeDeal && cards.length >= parseInt(activeDeal.quantity, 10);
 
         cards.forEach((card, index) => {
             const select = card.querySelector('.nationality-select');
             const localPrice = parseFloat(select.getAttribute('data-local'));
             const foreignPriceAttr = select.getAttribute('data-foreign');
             const foreignPrice = foreignPriceAttr !== '' ? parseFloat(foreignPriceAttr) : localPrice;
-
-            let itemPrice = select.value === 'Foreigner' ? foreignPrice : localPrice;
+            const itemPrice = select.value === 'Foreigner' ? foreignPrice : localPrice;
             subtotal += itemPrice;
 
+            let promoDiscount = 0;
             if (appliedPromos[index]) {
                 const promo = appliedPromos[index];
-                let itemDiscount = 0;
 
-                if (promo.discount_type === 'percentage') {
-                    itemDiscount = (itemPrice * promo.discount_value) / 100;
-                } else {
-                    itemDiscount = promo.discount_value;
-                }
+                promoDiscount = promo.discount_type === 'percentage'
+                    ? (itemPrice * promo.discount_value) / 100
+                    : promo.discount_value;
 
-                if (itemDiscount > itemPrice) {
-                    itemDiscount = itemPrice;
-                }
-
-                totalDiscount += itemDiscount;
+                promoDiscount = Math.min(promoDiscount, itemPrice);
+                promoDiscountTotal += promoDiscount;
 
                 let hiddenPromoId = card.querySelector(`input[name="attendees[${index}][promo_code_id]"]`);
                 if (!hiddenPromoId) {
@@ -2898,26 +3147,38 @@ document.addEventListener('DOMContentLoaded', function () {
                 let hiddenPromoId = card.querySelector(`input[name="attendees[${index}][promo_code_id]"]`);
                 if (hiddenPromoId) hiddenPromoId.remove();
             }
+
+            if (groupQualifies) {
+                const categoryInput = card.querySelector(`input[name="attendees[${index}][ticket_category_id]"]`);
+                const categoryId = categoryInput ? categoryInput.value : null;
+                const remainingTicketPrice = Math.max(0, itemPrice - promoDiscount);
+
+                if (dealCategoryAllowed(activeDeal, categoryId)) {
+                    let ticketGroupDiscount = activeDeal.discount_type === 'percentage'
+                        ? remainingTicketPrice * (parseFloat(activeDeal.discount_amount) / 100)
+                        : (parseFloat(activeDeal.discount_amount) || 0);
+
+                    ticketGroupDiscount = Math.min(ticketGroupDiscount, remainingTicketPrice);
+                    groupDiscountTotal += ticketGroupDiscount;
+                }
+            }
         });
 
-        // GROUP BUY: the fixed deal discount applies once the group is complete.
-        let groupDiscount = 0;
-
-        if (activeDeal && cards.length === activeDeal.quantity) {
-            groupDiscount = Math.min(activeDeal.discount_amount, subtotal);
-        }
-
-        const shownDiscount = totalDiscount + groupDiscount;
-        const grandTotal = Math.max(0, subtotal - shownDiscount);
+        const totalDiscount = promoDiscountTotal + groupDiscountTotal;
+        const grandTotal = Math.max(0, subtotal - totalDiscount);
 
         if (subtotalEl) subtotalEl.textContent = new Intl.NumberFormat().format(subtotal);
         if (grandTotalEl) grandTotalEl.textContent = new Intl.NumberFormat().format(grandTotal);
 
-        if (discountLabel) discountLabel.textContent = activeDeal ? 'Group buy discount' : 'Discount';
+        if (discountLabel) {
+            discountLabel.textContent = groupDiscountTotal > 0
+                ? 'Promo + per-ticket Group Buy discount'
+                : (promoDiscountTotal > 0 ? 'Promo discount' : 'Discount');
+        }
 
         if (discountEl && discountRow) {
-            if (shownDiscount > 0) {
-                discountEl.textContent = new Intl.NumberFormat().format(shownDiscount);
+            if (totalDiscount > 0) {
+                discountEl.textContent = new Intl.NumberFormat().format(totalDiscount);
                 discountRow.style.display = 'flex';
             } else {
                 discountRow.style.display = 'none';
@@ -3097,7 +3358,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                 </div>
 
                                 <!-- Promo Code -->
-                                <div class="col-md-4" style="display: none;">
+                                <div class="col-md-4">
                                     <label class="form-label">Promo code (optional)</label>
                                     <div class="promo-input-wrap">
                                         <input
@@ -3255,13 +3516,29 @@ document.addEventListener('DOMContentLoaded', function () {
                                         </div>
                                     ` : ''}
 
-                                    ${isFieldEnabled('tshirt_size') ? `
+                                    ${(enableTshirt || isFieldEnabled('tshirt_size')) ? `
                                         <div class="col-md-4">
-                                            <label class="form-label">T-shirt size <span class="required-star">*</span></label>
-                                            <select name="attendees[${formIndex}][tshirt_size]" class="form-select" required>
-                                                <option value="">Select size</option>
-                                                ${eventTshirtSizes.map(size => `<option value="${esc(size)}">${esc(size)}</option>`).join('')}
+                                            <label class="form-label">T-shirt size ${enableTshirt ? '<span class="required-star">*</span>' : ''}</label>
+                                            <select
+                                                name="attendees[${formIndex}][tshirt_size]"
+                                                class="form-select attendee-tshirt-size"
+                                                data-category-id="${esc(catId)}"
+                                                ${enableTshirt ? 'required' : ''}
+                                            >
+                                                <option value="">${enableTshirt ? 'Select T-shirt size' : 'Select size (optional)'}</option>
+                                                ${eventTshirtSizes.map(size => {
+                                                    const stock = eventTshirtStocks.find(row =>
+                                                        String(row.size) === String(size) &&
+                                                        (tshirtInventoryMode === 'shared'
+                                                            ? row.ticket_category_id === null
+                                                            : String(row.ticket_category_id) === String(catId))
+                                                    );
+                                                    const available = stock ? parseInt(stock.quantity, 10) : 0;
+                                                    const unavailable = enableTshirt && available <= 0;
+                                                    return `<option value="${esc(size)}" ${unavailable ? 'disabled' : ''}>${esc(size)}${unavailable ? ' — Full' : ''}</option>`;
+                                                }).join('')}
                                             </select>
+                                            ${enableTshirt ? `<small class="text-muted tshirt-stock-message">Sold-out sizes are marked Full.</small>` : ''}
                                         </div>
                                     ` : ''}
 
@@ -3344,8 +3621,11 @@ document.addEventListener('DOMContentLoaded', function () {
                 checkoutSection.style.display = 'none';
             }
         }
+
+        updateTshirtSizeAvailability();
     }
 
+    if (groupBuyPanel) groupBuyPanel.hidden = true;
     updateButtonStates();
 });
 </script>

@@ -33,11 +33,13 @@ class EventController extends Controller
 
     public function show(Event $event)
     {
-        // GROUP BUY: also load the active group buy deals, smallest group first.
+        // Load T-shirt stock together with the event so the registration page
+        // can display the correct stock for shared or category-specific inventory.
         $event->load([
             'ticketCategories',
             'promoCodes',
             'items',
+            'tshirtStocks',
             'groupBuys' => fn ($query) => $query->where('is_active', true)->orderBy('quantity'),
         ]);
 
@@ -71,6 +73,7 @@ class EventController extends Controller
                 'name' => $deal->name,
                 'quantity' => (int) $deal->quantity,
                 'discount_amount' => (float) $deal->discount_amount,
+                'discount_type' => $deal->discount_type ?? 'fixed',
                 'ticket_scope' => $deal->ticket_scope,
                 'allowed_ticket_category_ids' => $allowedIds,
             ];
@@ -99,6 +102,7 @@ class EventController extends Controller
 
         // GROUP BUY: carry the chosen deal through to the waiver step.
         $groupBuyId     = $request->input('group_buy_id', session('_old_input.group_buy_id'));
+        $groupName  = $request->input('group_name', session('_old_input.group_name'));
 
         if (empty($attendeesInput)) {
             return redirect()->route('events.show', $event)
@@ -128,7 +132,7 @@ class EventController extends Controller
             $attendees[$index] = $data;
         }
 
-        return view('events.waiver', compact('event', 'attendees', 'promoCode', 'groupBuyId'));
+        return view('events.waiver', compact('event', 'attendees', 'promoCode', 'groupBuyId', 'groupName'));
     }
 
     /**
@@ -141,6 +145,7 @@ class EventController extends Controller
 
         // GROUP BUY: keep the chosen deal when moving on to the race guide.
         $groupBuyId = $request->input('group_buy_id');
+        $groupName  = $request->input('group_name');
 
         // === DEBUG LOG: WAIVER ACCEPT STEP ===
         Log::info('=== ACCEPT WAIVER METHOD EXECUTED ===', [
@@ -167,7 +172,7 @@ class EventController extends Controller
 
         if ($hasRaceGuide) {
             Log::info('Routing to race_guide view. Checking if promo_code_id will be passed.');
-            return view('events.race_guide', compact('event', 'attendees', 'promoCode', 'groupBuyId'));
+            return view('events.race_guide', compact('event', 'attendees', 'promoCode', 'groupBuyId', 'groupName'));
         }
 
         Log::info('No race guide found. Forwarding request directly to CheckoutController@process');

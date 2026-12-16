@@ -7,6 +7,7 @@ use App\Models\Event;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -56,28 +57,70 @@ trait BuildsAttendeeReport
     }
 
     /* =========================================================
-       COLUMNS  (letter => [heading, width])
+       COLUMNS  (one value per column)
     ========================================================= */
 
+    protected function columnDefs(): array
+    {
+        // key => [heading, width]. Order here MUST match attendeeRow().
+        return [
+            'reg_code'        => ['Reg Code', 16],
+            'name'            => ['Runner Name', 26],
+            'father'          => ['Father Name', 24],
+            'bib'             => ['BIB', 14],
+            'category'        => ['Category', 22],
+
+            'promo_code'      => ['Promo Code', 18],
+            'promo_value'     => ['Promo Value', 14],
+
+            'group_deal'      => ['Group Buy Deal', 26],
+            'group_qty'       => ['Group Buy Tickets', 14],
+            'group_discount'  => ['Group Order Discount (MMK)', 20],
+            'group_name'      => ['Group Name', 24],
+
+            'order_no'        => ['Order No', 18],
+
+            'email'           => ['Email', 30],
+            'phone'           => ['Phone', 18],
+            'viber'           => ['Viber', 18],
+            'ice'             => ['Emergency (ICE)', 20],
+            'nrc'             => ['NRC / Passport', 22],
+            'country'         => ['Country', 16],
+
+            'gender'          => ['Gender', 12],
+            'dob'             => ['Date of Birth', 14],
+            'nationality'     => ['Nationality', 16],
+            'tshirt'          => ['T-shirt Size', 12],
+
+            'blood'           => ['Blood Type', 12],
+            'medical'         => ['Medical Condition', 14],
+            'medical_details' => ['Medical Details', 32],
+            'itra'            => ['ITRA', 10],
+            'itra_details'    => ['ITRA Details', 28],
+
+            'address'         => ['Address', 40],
+            'experience'      => ['Experience', 40],
+        ];
+    }
+
+    /** letter => [heading, width] */
     protected function reportColumns(): array
     {
-        return [
-            'A' => ['Reg Code', 16],
-            'B' => ['Runner Name', 26],
-            'C' => ['Father Name', 24],
-            'D' => ['BIB', 16],
-            'E' => ['Category', 22],
-            'F' => ['Promo Applied', 26],
-            'G' => ['Group Buy', 30],
-            'H' => ['Order No', 18],
-            'I' => ['Contact', 44],
-            'J' => ['Emergency (ICE)', 20],
-            'K' => ['NRC / Passport', 22],
-            'L' => ['Country', 16],
-            'M' => ['Demographics', 30],
-            'N' => ['Health & ITRA', 40],
-            'O' => ['Address & Experience', 52],
-        ];
+        $columns = [];
+        $i = 1;
+
+        foreach ($this->columnDefs() as $def) {
+            $columns[Coordinate::stringFromColumnIndex($i++)] = $def;
+        }
+
+        return $columns;
+    }
+
+    protected function columnLetter(string $key): string
+    {
+        $index = array_search($key, array_keys($this->columnDefs()), true);
+
+        return Coordinate::stringFromColumnIndex($index + 1);
     }
 
     /* =========================================================
@@ -259,32 +302,28 @@ trait BuildsAttendeeReport
         return rtrim(rtrim(number_format((float) $amount, 2), '0'), '.');
     }
 
-    /** One row of text values, in the same order as reportColumns(). */
+    /** One row of values, in the same order as columnDefs(). */
     protected function attendeeRow(Attendee $attendee): array
     {
-        $promoText = '—';
-        if ($attendee->promoCode) {
-            $promo = $attendee->promoCode;
+        $promo = $attendee->promoCode;
+        $promoCode = $promo ? $promo->code : '—';
+        $promoValue = '—';
+        if ($promo) {
             $promoValue = $promo->discount_type === 'percentage'
                 ? $promo->discount_value . '%'
                 : number_format($promo->discount_value) . ' MMK';
-            $promoText = $promo->code . ' (' . $promoValue . ')';
         }
 
         $order = $attendee->order;
-        $groupText = '—';
-        if ($order && $order->isGroupBuy()) {
-            $label = $order->group_buy_name ?: $order->group_buy_quantity . '-ticket group';
-            $groupText = $label . ' (' . $order->group_buy_quantity . ' tickets)'
-                . "\n" . 'Order discount: ' . $this->money($order->group_buy_discount) . ' MMK';
-        }
+        $isGroup = $order && $order->isGroupBuy();
 
-        $health = 'Blood: ' . ($attendee->blood_type ?? 'N/A');
-        if (strtolower((string) $attendee->has_medical_condition) === 'yes') {
-            $health .= "\n" . 'Medical: ' . ($attendee->medical_details ?: 'Yes');
-        }
-        if (strtolower((string) $attendee->itra) === 'yes') {
-            $health .= "\n" . 'ITRA: ' . ($attendee->itra_details ?: 'Yes');
+        $groupDeal = '—';
+        $groupQty = '';
+        $groupDiscount = '';
+        if ($isGroup) {
+            $groupDeal = $order->group_buy_name ?: $order->group_buy_quantity . '-ticket group';
+            $groupQty = (int) $order->group_buy_quantity;        // numeric
+            $groupDiscount = (float) $order->group_buy_discount; // numeric
         }
 
         $dob = 'N/A';
@@ -296,17 +335,8 @@ trait BuildsAttendeeReport
             }
         }
 
-        $demographics = 'Gender: ' . ucfirst($attendee->gender ?? 'N/A')
-            . "\n" . 'DOB: ' . $dob
-            . "\n" . 'Nationality: ' . ($attendee->nationality ?? 'N/A')
-            . "\n" . 'T-shirt: ' . ($attendee->tshirt_size ?? 'N/A');
-
-        $contact = 'Email: ' . ($attendee->email ?? '')
-            . "\n" . 'Phone: ' . ($attendee->phone ?? '')
-            . ($attendee->viber ? "\n" . 'Viber: ' . $attendee->viber : '');
-
-        $addressExp = 'Address: ' . ($attendee->address ?? 'N/A')
-            . "\n" . 'Experience: ' . ($attendee->experience ?? 'N/A');
+        $hasMedical = strtolower((string) $attendee->has_medical_condition) === 'yes';
+        $hasItra    = strtolower((string) $attendee->itra) === 'yes';
 
         return [
             (string) ($attendee->ticket_code ?? ''),
@@ -314,16 +344,37 @@ trait BuildsAttendeeReport
             (string) ($attendee->father_name ?? ''),
             (string) ($attendee->bib_number ?? $attendee->bib_name ?? ''),
             (string) (optional($attendee->ticketCategory)->name ?? ''),
-            $promoText,
-            $groupText,
+
+            $promoCode,
+            $promoValue,
+
+            $groupDeal,
+            $groupQty,
+            $groupDiscount,
+            (string) ($order->group_name ?? ''),
+
             (string) ($order->order_number ?? ''),
-            $contact,
+
+            (string) ($attendee->email ?? ''),
+            (string) ($attendee->phone ?? ''),
+            (string) ($attendee->viber ?? ''),
             (string) ($attendee->emergency_contact ?? ''),
             (string) ($attendee->nrc_passport ?? ''),
             (string) ($attendee->country ?? ''),
-            $demographics,
-            $health,
-            $addressExp,
+
+            ucfirst((string) ($attendee->gender ?? 'N/A')),
+            $dob,
+            (string) ($attendee->nationality ?? 'N/A'),
+            (string) ($attendee->tshirt_size ?? 'N/A'),
+
+            (string) ($attendee->blood_type ?? 'N/A'),
+            $hasMedical ? 'Yes' : 'No',
+            $hasMedical ? (string) ($attendee->medical_details ?? '') : '',
+            $hasItra ? 'Yes' : 'No',
+            $hasItra ? (string) ($attendee->itra_details ?? '') : '',
+
+            (string) ($attendee->address ?? 'N/A'),
+            (string) ($attendee->experience ?? 'N/A'),
         ];
     }
 
@@ -536,11 +587,16 @@ trait BuildsAttendeeReport
         $medicalRows = [];
 
         foreach ($attendees as $index => $attendee) {
-            $col = 'A';
+            $i = 1;
 
             foreach ($this->attendeeRow($attendee) as $value) {
-                $sheet->setCellValueExplicit($col . $dataRow, $value, DataType::TYPE_STRING);
-                $col++;
+                $cell = Coordinate::stringFromColumnIndex($i++) . $dataRow;
+
+                if (is_int($value) || is_float($value)) {
+                    $sheet->setCellValue($cell, $value);
+                } else {
+                    $sheet->setCellValueExplicit($cell, $value, DataType::TYPE_STRING);
+                }
             }
 
             if ($attendee->order && $attendee->order->isGroupBuy()) {
@@ -555,13 +611,16 @@ trait BuildsAttendeeReport
                 $sheet->getStyle("A{$dataRow}:{$last}{$dataRow}")->applyFromArray(['fill' => $this->solid($c['zebra'])]);
             }
 
-            $sheet->getRowDimension($dataRow)->setRowHeight(66);
+            $sheet->getRowDimension($dataRow)->setRowHeight(30);
             $dataRow++;
         }
 
         $lastData = $dataRow - 1;
 
         if ($lastData >= $firstData) {
+            $L = fn (string $key) => $this->columnLetter($key);
+            $range = fn (string $key) => $L($key) . $firstData . ':' . $L($key) . $lastData;
+
             $sheet->getStyle("A{$firstData}:{$last}{$lastData}")->applyFromArray([
                 'font' => ['size' => 9, 'color' => ['argb' => $c['ink']]],
                 'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => $c['line']]]],
@@ -569,36 +628,39 @@ trait BuildsAttendeeReport
             ]);
 
             // Reg code and name stand out
-            $sheet->getStyle("A{$firstData}:A{$lastData}")->applyFromArray([
+            $sheet->getStyle($range('reg_code'))->applyFromArray([
                 'font' => ['bold' => true, 'size' => 10, 'color' => ['argb' => $c['indigo_text']]],
                 'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
             ]);
-            $sheet->getStyle("B{$firstData}:B{$lastData}")->getFont()->setBold(true)->setSize(10);
+            $sheet->getStyle($range('name'))->getFont()->setBold(true)->setSize(10);
 
             // Short values read better centred
-            foreach (['D', 'H', 'L'] as $letter) {
-                $sheet->getStyle("{$letter}{$firstData}:{$letter}{$lastData}")
-                    ->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+            foreach (['bib', 'promo_value', 'group_qty', 'gender', 'dob', 'tshirt', 'blood', 'medical', 'itra', 'nrc'] as $key) {
+                $sheet->getStyle($range($key))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             }
 
-            // Group buy cells: amber when used, quiet dash when not
-            $sheet->getStyle("G{$firstData}:G{$lastData}")->applyFromArray([
-                'font' => ['color' => ['argb' => 'FF9CA3AF']],
-                'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
+            // Promo code
+            $sheet->getStyle($range('promo_code'))->getFont()->getColor()->setARGB($c['indigo_text']);
+
+            // Group buy: quiet by default, amber on group rows
+            $sheet->getStyle($range('group_deal'))->getFont()->getColor()->setARGB('FF9CA3AF');
+            $sheet->getStyle($range('group_discount'))->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getStyle($range('group_discount'))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+            $sheet->getStyle($range('group_name'))->applyFromArray([
+                'font' => ['bold' => true, 'color' => ['argb' => $c['amber_text']]],
             ]);
-            $sheet->getStyle("F{$firstData}:F{$lastData}")->getFont()->getColor()->setARGB($c['indigo_text']);
 
             foreach ($groupRows as $r) {
-                $sheet->getStyle("G{$r}")->applyFromArray([
+                $sheet->getStyle($L('group_deal') . $r . ':' . $L('group_discount') . $r)->applyFromArray([
                     'fill' => $this->solid($c['amber_soft']),
                     'font' => ['bold' => true, 'color' => ['argb' => $c['amber_text']]],
-                    'alignment' => ['horizontal' => Alignment::HORIZONTAL_LEFT, 'indent' => 1],
                 ]);
             }
 
             // Medical condition in red so it isn't missed
             foreach ($medicalRows as $r) {
-                $sheet->getStyle("N{$r}")->getFont()->getColor()->setARGB($c['red_text']);
+                $sheet->getStyle($L('medical') . $r . ':' . $L('medical_details') . $r)
+                    ->getFont()->setBold(true)->getColor()->setARGB($c['red_text']);
             }
 
             $sheet->setAutoFilter("A{$headerRow}:{$last}{$lastData}");

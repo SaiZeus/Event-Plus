@@ -567,8 +567,12 @@ body.ep-lock { overflow: hidden; }
                     $attendeeOrder = $attendee->order;
                     $isGroupBuy = $attendeeOrder && $attendeeOrder->isGroupBuy();
                     $groupBuyLabel = $isGroupBuy
-                        ? ($attendeeOrder->group_buy_name ?: $attendeeOrder->group_buy_quantity . '-ticket group')
-                        : null;
+    ? ($attendeeOrder->group_buy_name ?: $attendeeOrder->group_buy_quantity . '-ticket group')
+    : null;
+
+$customGroupName = $isGroupBuy
+    ? ($attendeeOrder->group_name ?: null)
+    : null;
 
                     $searchText = mb_strtolower(implode(' ', array_filter([
                         $attendee->full_name,
@@ -584,6 +588,7 @@ body.ep-lock { overflow: hidden; }
                         $categoryName,
                         $attendeeOrder?->order_number,
                         $isGroupBuy ? 'group buy ' . $groupBuyLabel : null,
+                        $customGroupName,
                     ])));
                 @endphp
 
@@ -622,12 +627,20 @@ body.ep-lock { overflow: hidden; }
 
                             {{-- GROUP BUY badge --}}
                             @if($isGroupBuy)
-                                <p class="att-line">
-                                    <i class="fa-solid fa-users" aria-hidden="true"></i>
-                                    <span class="ep-tag ep-tag-amber">Group buy</span>
-                                </p>
-                                <p class="att-line att-muted">{{ $groupBuyLabel }}</p>
-                            @endif
+    <p class="att-line">
+        <i class="fa-solid fa-users" aria-hidden="true"></i>
+        <span class="ep-tag ep-tag-amber">Group buy</span>
+    </p>
+
+    <p class="att-line att-muted">{{ $groupBuyLabel }}</p>
+
+    @if($customGroupName)
+        <p class="att-line">
+            <i class="fa-solid fa-people-group" aria-hidden="true"></i>
+            <strong>{{ $customGroupName }}</strong>
+        </p>
+    @endif
+@endif
 
                             @if($attendee->promoCode)
                                 <p class="att-line">
@@ -769,6 +782,12 @@ body.ep-lock { overflow: hidden; }
                                         <dt>Group buy</dt>
                                         <dd>{{ $groupBuyLabel }} ({{ $attendeeOrder->group_buy_quantity }} tickets)</dd>
                                     </div>
+                                        @if($customGroupName)
+        <div class="att-detail-item">
+            <dt>Custom group name</dt>
+            <dd>{{ $customGroupName }}</dd>
+        </div>
+    @endif
 
                                     <div class="att-detail-item">
                                         <dt>Group discount on the order</dt>

@@ -17,6 +17,7 @@ class Order extends Model
     'total_amount',
     'group_buy_id',
     'group_buy_name',
+    'group_name',
     'group_buy_quantity',
     'group_buy_discount',
     'payment_method',

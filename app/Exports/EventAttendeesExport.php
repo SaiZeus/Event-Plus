@@ -21,9 +21,26 @@ class EventAttendeesExport implements WithMultipleSheets
         // Sheet 1: All Attendees & Summary Stats (using EventAttendeesSheet or EventAllAttendeesSheet)
         $sheets[] = new EventAttendeesSheet($this->event, null, 'All');
 
-        // Subsequent Sheets: Individual Ticket Categories
+        // Subsequent sheets: one worksheet for every ticket category.
+        // Excel forbids certain characters and limits worksheet names to 31 characters.
+        $usedNames = ['all' => true];
+
         foreach ($this->event->ticketCategories as $category) {
-            $sheetName = substr(preg_replace('/[[:punct:]]/', '', $category->name), 0, 31);
+            $baseName = preg_replace('/[\\\\\/\?\*\[\]:]/', '', (string) $category->name);
+            $baseName = trim($baseName);
+            $baseName = $baseName !== '' ? $baseName : 'Category ' . $category->id;
+            $baseName = mb_substr($baseName, 0, 31);
+
+            $sheetName = $baseName;
+            $suffix = 2;
+
+            while (isset($usedNames[mb_strtolower($sheetName)])) {
+                $ending = ' (' . $suffix . ')';
+                $sheetName = mb_substr($baseName, 0, 31 - mb_strlen($ending)) . $ending;
+                $suffix++;
+            }
+
+            $usedNames[mb_strtolower($sheetName)] = true;
             $sheets[] = new EventCategoryAttendeesSheet($this->event, $category->id, $sheetName);
         }
 

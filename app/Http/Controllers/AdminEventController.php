@@ -9,6 +9,7 @@ use App\Models\Attendee;
 use App\Models\Order;
 use App\Models\EventItem;
 use App\Models\EventGroupBuy; // GROUP BUY: added
+use App\Models\EventTshirtStock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
@@ -74,9 +75,16 @@ class AdminEventController extends Controller
                 'english_race_guide' => 'nullable|file|mimes:pdf|max:10240',
                 'burmese_race_guide' => 'nullable|file|mimes:pdf|max:10240',
 
-                // T-Shirt Sizes
+                // T-Shirt Sizes and inventory
                 'tshirt_sizes' => 'nullable|array',
                 'tshirt_sizes.*' => 'string|in:XS,S,M,L,XL,2XL,3XL,4XL,5XL',
+                'enable_tshirt' => 'nullable|boolean',
+                'tshirt_inventory_mode' => 'nullable|in:shared,separate',
+                'tshirt_stock_shared' => 'nullable|array',
+                'tshirt_stock_shared.*' => 'required|integer|min:0',
+                'tshirt_stock_categories' => 'nullable|array',
+                'tshirt_stock_categories.*' => 'array',
+                'tshirt_stock_categories.*.*' => 'required|integer|min:0',
 
                 'categories' => 'required|array|min:1',
                 'categories.*.name' => 'required|string|max:255',
@@ -86,7 +94,7 @@ class AdminEventController extends Controller
                 'categories.*.bib_prefix' => 'nullable|string|max:3',
                 'categories.*.bib_start_number' => 'nullable|integer|min:1',
 
-                'promo_code' => 'nullable|string|max:100',
+                'promo_code' => ['nullable', 'string', 'size:4', 'regex:/^[A-Za-z0-9]{4}$/'],
                 'promo_type' => 'nullable|in:fixed,percentage',
                 'promo_value' => 'nullable|numeric|min:0',
                 'promo_ticket_category_id' => 'nullable',
@@ -98,16 +106,17 @@ class AdminEventController extends Controller
                 'items.*.title' => 'nullable|string|max:255',
                 'items.*.image' => 'nullable|image|mimes:jpeg,png,jpg,gif|max:2048',
 
-                // GROUP BUY: added rules
-                'group_buys' => 'nullable|array',
-                'group_buys.*.id' => 'nullable|integer',
-                'group_buys.*.name' => 'nullable|string|max:255',
-                'group_buys.*.quantity' => 'required|integer|min:2|max:100',
-                'group_buys.*.discount_amount' => 'required|numeric|min:0.01',
-                'group_buys.*.ticket_scope' => 'required|in:same_category,selected_categories',
-                'group_buys.*.allowed_ticket_category_ids' => 'nullable|array',
-                'group_buys.*.allowed_ticket_category_ids.*' => 'string',
-                'group_buys.*.is_active' => 'nullable|boolean',
+                // GROUP BUY
+'group_buys' => 'nullable|array',
+'group_buys.*.id' => 'nullable|integer',
+'group_buys.*.name' => 'nullable|string|max:255',
+'group_buys.*.quantity' => 'required|integer|min:2|max:100',
+'group_buys.*.discount_type' => 'nullable|in:fixed,percentage',
+'group_buys.*.discount_amount' => 'required|numeric|min:0.01',
+'group_buys.*.ticket_scope' => 'required|in:same_category,selected_categories',
+'group_buys.*.allowed_ticket_category_ids' => 'nullable|array',
+'group_buys.*.allowed_ticket_category_ids.*' => 'string',
+'group_buys.*.is_active' => 'nullable|boolean',
             ],
             [
                 'categories.required' => 'Please add at least one ticket category.',
@@ -149,6 +158,8 @@ class AdminEventController extends Controller
                 'group_buys.*.discount_amount.required' => 'Every group buy needs a discount amount.',
             ]
         );
+
+        $this->validateTshirtInventoryInput($request);
 
         try {
             DB::transaction(function () use ($request) {
@@ -219,6 +230,8 @@ class AdminEventController extends Controller
 
                     'enabled_fields' => $request->input('enabled_fields', []),
                     'tshirt_sizes' => $request->input('tshirt_sizes', []),
+                    'enable_tshirt' => $request->boolean('enable_tshirt'),
+                    'tshirt_inventory_mode' => $request->input('tshirt_inventory_mode', 'shared'),
 
                     'enable_bib_number' => $request->has('enable_bib_number'),
 
@@ -259,65 +272,41 @@ class AdminEventController extends Controller
                     $newCategoriesByIndex[$index] = $cat; // GROUP BUY: added
                 }
 
+                // Save the event's T-shirt inventory after category IDs exist.
+                $this->syncTshirtStocks(
+                    $request,
+                    $event,
+                    $categoryMap,
+                    null
+                );
+
                 if (
                     $request->filled('promo_code') &&
                     $request->filled('promo_value')
                 ) {
-
                     $promoTicketCategoryId = null;
 
                     if ($request->filled('promo_ticket_category_id')) {
-
                         $selectedVal = $request->promo_ticket_category_id;
-
                         if (isset($categoryMap[$selectedVal])) {
-                            $promoTicketCategoryId =
-                                $categoryMap[$selectedVal]->id;
+                            $promoTicketCategoryId = $categoryMap[$selectedVal]->id;
                         }
                     }
 
                     $quantity = (int) $request->input('promo_quantity', 1);
-
                     $companyName = $request->input('company_name');
+                    $prefix = strtoupper(trim($request->input('promo_code')));
+                    $maxUses = (int) $request->input('max_uses', 1);
 
-                    $baseCode = strtoupper(
-                        trim($request->promo_code)
-                    );
-
-                    if ($quantity > 1) {
-
-                        for ($i = 1; $i <= $quantity; $i++) {
-
-                            $formattedCode = $baseCode . '-' . str_pad(
-                                $i,
-                                3,
-                                '0',
-                                STR_PAD_LEFT
-                            );
-
-                            PromoCode::create([
-                                'event_id' => $event->id,
-                                'ticket_category_id' => $promoTicketCategoryId,
-                                'company_name' => $companyName,
-                                'code' => $formattedCode,
-                                'discount_type' => $request->promo_type ?? 'fixed',
-                                'discount_value' => $request->promo_value,
-                                'max_uses' => 1,
-                                'uses_count' => 0,
-                                'status' => 'active',
-                            ]);
-                        }
-
-                    } else {
-
+                    for ($i = 0; $i < $quantity; $i++) {
                         PromoCode::create([
                             'event_id' => $event->id,
                             'ticket_category_id' => $promoTicketCategoryId,
                             'company_name' => $companyName,
-                            'code' => $baseCode,
-                            'discount_type' => $request->promo_type ?? 'fixed',
+                            'code' => $this->generateUniquePromoCode($prefix),
+                            'discount_type' => $request->input('promo_type', 'fixed'),
                             'discount_value' => $request->promo_value,
-                            'max_uses' => $request->input('max_uses', 1),
+                            'max_uses' => $quantity > 1 ? 1 : $maxUses,
                             'uses_count' => 0,
                             'status' => 'active',
                         ]);
@@ -428,9 +417,16 @@ class AdminEventController extends Controller
             'english_race_guide' => 'nullable|file|mimes:pdf|max:10240',
             'burmese_race_guide' => 'nullable|file|mimes:pdf|max:10240',
 
-            // T-Shirt Sizes
+            // T-Shirt Sizes and inventory
             'tshirt_sizes' => 'nullable|array',
             'tshirt_sizes.*' => 'string|in:XS,S,M,L,XL,2XL,3XL,4XL,5XL',
+            'enable_tshirt' => 'nullable|boolean',
+            'tshirt_inventory_mode' => 'nullable|in:shared,separate',
+            'tshirt_stock_shared' => 'nullable|array',
+            'tshirt_stock_shared.*' => 'required|integer|min:0',
+            'tshirt_stock_categories' => 'nullable|array',
+            'tshirt_stock_categories.*' => 'array',
+            'tshirt_stock_categories.*.*' => 'required|integer|min:0',
 
             /*
              * PDF deletion flags
@@ -452,7 +448,7 @@ class AdminEventController extends Controller
             'categories.*.bib_prefix' => 'nullable|string|max:3',
             'categories.*.bib_start_number' => 'nullable|integer|min:1',
 
-            'promo_code' => 'nullable|string|max:100',
+            'promo_code' => ['nullable', 'string', 'size:4', 'regex:/^[A-Za-z0-9]{4}$/'],
             'promo_type' => 'nullable|in:fixed,percentage',
             'promo_value' => 'nullable|numeric|min:0',
             'promo_ticket_category_id' => 'nullable',
@@ -476,6 +472,7 @@ class AdminEventController extends Controller
             'group_buys.*.id' => 'nullable|integer',
             'group_buys.*.name' => 'nullable|string|max:255',
             'group_buys.*.quantity' => 'required|integer|min:2|max:100',
+            'group_buys.*.discount_type' => 'nullable|in:fixed,percentage',
             'group_buys.*.discount_amount' => 'required|numeric|min:0.01',
             'group_buys.*.ticket_scope' => 'required|in:same_category,selected_categories',
             'group_buys.*.allowed_ticket_category_ids' => 'nullable|array',
@@ -483,7 +480,11 @@ class AdminEventController extends Controller
             'group_buys.*.is_active' => 'nullable|boolean',
         ]);
 
+        $this->validateTshirtInventoryInput($request);
+
         DB::transaction(function () use ($request, $event) {
+
+            $previousTshirtInventoryMode = $event->tshirt_inventory_mode ?? 'shared';
 
             /*
              * =========================================================
@@ -702,6 +703,8 @@ class AdminEventController extends Controller
 
                 'enabled_fields' => $request->input('enabled_fields', []),
                 'tshirt_sizes' => $request->input('tshirt_sizes', []),
+                'enable_tshirt' => $request->boolean('enable_tshirt'),
+                'tshirt_inventory_mode' => $request->input('tshirt_inventory_mode', 'shared'),
 
                 'enable_bib_number' => $request->has('enable_bib_number'),
 
@@ -835,6 +838,14 @@ class AdminEventController extends Controller
                 }
             }
 
+            // Synchronize T-shirt stock using the final category IDs.
+            $this->syncTshirtStocks(
+                $request,
+                $event,
+                $categoryMap,
+                $previousTshirtInventoryMode
+            );
+
             /*
              * =========================================================
              * EVENT ITEM DELETION
@@ -956,86 +967,361 @@ class AdminEventController extends Controller
     }
 
     /**
-     * GROUP BUY: added helper.
-     * Create, update and delete group buy deals for an event.
-     * $newCategoriesByIndex maps form row index => TicketCategory created in this request.
+     * Validate T-shirt settings and require a stock quantity for every
+     * configured size when T-shirt selection is enabled.
      */
-    private function syncGroupBuys(Request $request, Event $event, array $newCategoriesByIndex = []): void
+    private function validateTshirtInventoryInput(Request $request): void
     {
-        $rows = $request->input('group_buys', []);
+        if (!$request->boolean('enable_tshirt')) {
+            return;
+        }
 
-        // id => local_price for every category of this event (after categories were saved)
-        $categoryPrices = $event->ticketCategories()
-            ->pluck('local_price', 'id')
-            ->map(fn ($price) => (float) $price);
+        $sizes = array_values(array_unique((array) $request->input('tshirt_sizes', [])));
 
-        $submittedIds = [];
+        if (empty($sizes)) {
+            throw ValidationException::withMessages([
+                'tshirt_sizes' => 'Please select at least one T-shirt size when T-shirt selection is enabled.',
+            ]);
+        }
 
-        foreach ($rows as $row) {
-            $scope = $row['ticket_scope'];
-            $allowedIds = null;
+        $mode = $request->input('tshirt_inventory_mode', 'shared');
 
-            if ($scope === 'selected_categories') {
-                $allowedIds = collect($row['allowed_ticket_category_ids'] ?? [])
-                    ->map(function ($key) use ($newCategoriesByIndex, $categoryPrices) {
-                        // New, unsaved categories are submitted as "new-0", "new-1", ...
-                        if (str_starts_with($key, 'new-')) {
-                            return $newCategoriesByIndex[(int) substr($key, 4)]->id ?? null;
-                        }
+        if (!in_array($mode, ['shared', 'separate'], true)) {
+            throw ValidationException::withMessages([
+                'tshirt_inventory_mode' => 'Please choose a valid T-shirt inventory mode.',
+            ]);
+        }
 
-                        return $categoryPrices->has((int) $key) ? (int) $key : null;
-                    })
-                    ->filter()
-                    ->unique()
-                    ->values()
-                    ->all();
+        if ($mode === 'shared') {
+            $stock = $request->input('tshirt_stock_shared', []);
 
-                if (empty($allowedIds)) {
+            foreach ($sizes as $size) {
+                if (!array_key_exists($size, $stock) || !is_numeric($stock[$size]) || (int) $stock[$size] < 0) {
                     throw ValidationException::withMessages([
-                        'group_buys' => 'Select at least one ticket category for every "selected categories" group buy.',
+                        "tshirt_stock_shared.{$size}" => "Please enter a valid stock quantity for T-shirt size {$size}.",
                     ]);
                 }
             }
 
-            // The discount must be smaller than the cheapest possible group total.
+            return;
+        }
+
+        $categories = $request->input('categories', []);
+        $categoryStocks = $request->input('tshirt_stock_categories', []);
+
+        foreach ($categories as $index => $category) {
+            foreach ($sizes as $size) {
+                if (
+                    !isset($categoryStocks[$index]) ||
+                    !array_key_exists($size, $categoryStocks[$index]) ||
+                    !is_numeric($categoryStocks[$index][$size]) ||
+                    (int) $categoryStocks[$index][$size] < 0
+                ) {
+                    $categoryName = $category['name'] ?? 'ticket category';
+
+                    throw ValidationException::withMessages([
+                        "tshirt_stock_categories.{$index}.{$size}" =>
+                            "Please enter a valid {$size} T-shirt stock quantity for {$categoryName}.",
+                    ]);
+                }
+            }
+        }
+    }
+
+    /**
+     * Save shared or per-ticket-category T-shirt stock.
+     *
+     * $categoryMap uses the submitted category row index as its key and
+     * contains the persisted TicketCategory model as its value.
+     */
+    private function syncTshirtStocks(
+        Request $request,
+        Event $event,
+        array $categoryMap,
+        ?string $previousMode
+    ): void {
+        // Keep the configured inventory when selection is temporarily disabled.
+        if (!$request->boolean('enable_tshirt')) {
+            return;
+        }
+
+        $mode = $request->input('tshirt_inventory_mode', 'shared');
+        $sizes = array_values(array_unique((array) $request->input('tshirt_sizes', [])));
+
+        // Changing inventory mode changes the meaning of every stock row.
+        if ($previousMode !== null && $previousMode !== $mode) {
+            EventTshirtStock::where('event_id', $event->id)->delete();
+        }
+
+        if ($mode === 'shared') {
+            $submittedStock = $request->input('tshirt_stock_shared', []);
+
+            // Remove sizes that are no longer configured.
+            EventTshirtStock::where('event_id', $event->id)
+                ->whereNull('ticket_category_id')
+                ->when(
+                    !empty($sizes),
+                    fn ($query) => $query->whereNotIn('size', $sizes),
+                    fn ($query) => $query
+                )
+                ->delete();
+
+            // Shared inventory must not retain category-specific rows.
+            EventTshirtStock::where('event_id', $event->id)
+                ->whereNotNull('ticket_category_id')
+                ->delete();
+
+            foreach ($sizes as $size) {
+                $stock = EventTshirtStock::where('event_id', $event->id)
+                    ->whereNull('ticket_category_id')
+                    ->where('size', $size)
+                    ->orderBy('id')
+                    ->first();
+
+                if (!$stock) {
+                    $stock = new EventTshirtStock();
+                    $stock->event_id = $event->id;
+                    $stock->ticket_category_id = null;
+                    $stock->size = $size;
+                }
+
+                $stock->quantity = (int) ($submittedStock[$size] ?? 0);
+                $stock->save();
+
+                // Clean up any duplicate NULL-category rows created previously.
+                EventTshirtStock::where('event_id', $event->id)
+                    ->whereNull('ticket_category_id')
+                    ->where('size', $size)
+                    ->where('id', '!=', $stock->id)
+                    ->delete();
+            }
+
+            return;
+        }
+
+        // Separate inventory: one stock row per size per ticket category.
+        // Only retain category-specific rows for categories still attached to this event.
+        $validCategoryIds = $event->ticketCategories()->pluck('id')->all();
+
+        EventTshirtStock::where('event_id', $event->id)
+            ->whereNull('ticket_category_id')
+            ->delete();
+
+        EventTshirtStock::where('event_id', $event->id)
+            ->whereNotNull('ticket_category_id')
+            ->whereNotIn('ticket_category_id', $validCategoryIds)
+            ->delete();
+
+        $categoryStocks = $request->input('tshirt_stock_categories', []);
+
+        foreach ($request->input('categories', []) as $index => $categoryData) {
+            $category = $categoryMap[$index] ?? null;
+
+            if (!$category instanceof TicketCategory) {
+                continue;
+            }
+
+            foreach ($sizes as $size) {
+                $stock = EventTshirtStock::firstOrNew([
+                    'event_id' => $event->id,
+                    'ticket_category_id' => $category->id,
+                    'size' => $size,
+                ]);
+
+                $stock->quantity = (int) ($categoryStocks[$index][$size] ?? 0);
+                $stock->save();
+            }
+
+            // Remove sizes no longer configured for this category.
+            EventTshirtStock::where('event_id', $event->id)
+                ->where('ticket_category_id', $category->id)
+                ->when(
+                    !empty($sizes),
+                    fn ($query) => $query->whereNotIn('size', $sizes),
+                    fn ($query) => $query
+                )
+                ->delete();
+        }
+    }
+
+   /**
+ * Create, update and delete group buy deals for an event.
+ *
+ * quantity = minimum qualifying ticket quantity.
+ *
+ * discount_type:
+ * - fixed      = fixed MMK discount from the entire group order
+ * - percentage = percentage discount on the eligible ticket subtotal
+ *
+ * $newCategoriesByIndex maps form row index => TicketCategory
+ * created in this request.
+ */
+private function syncGroupBuys(
+    Request $request,
+    Event $event,
+    array $newCategoriesByIndex = []
+): void {
+    $rows = $request->input('group_buys', []);
+
+    $categoryPrices = $event->ticketCategories()
+        ->pluck('local_price', 'id')
+        ->map(fn ($price) => (float) $price);
+
+    $submittedIds = [];
+
+    foreach ($rows as $row) {
+
+        $scope = $row['ticket_scope'];
+
+        $allowedIds = null;
+
+        /*
+        |--------------------------------------------------------------------------
+        | SELECTED CATEGORY MAPPING
+        |--------------------------------------------------------------------------
+        */
+
+        if ($scope === 'selected_categories') {
+
+            $allowedIds = collect(
+                $row['allowed_ticket_category_ids'] ?? []
+            )
+                ->map(function ($key) use (
+                    $newCategoriesByIndex,
+                    $categoryPrices
+                ) {
+
+                    // Newly created categories: new-0, new-1, etc.
+                    if (str_starts_with((string) $key, 'new-')) {
+
+                        return $newCategoriesByIndex[
+                            (int) substr($key, 4)
+                        ]->id ?? null;
+                    }
+
+                    // Existing categories must belong to this event.
+                    return $categoryPrices->has((int) $key)
+                        ? (int) $key
+                        : null;
+                })
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+
+            if (empty($allowedIds)) {
+
+                throw ValidationException::withMessages([
+                    'group_buys' =>
+                        'Select at least one ticket category for every selected-categories group buy.',
+                ]);
+            }
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | DISCOUNT VALIDATION
+        |--------------------------------------------------------------------------
+        */
+
+        $discountType = $row['discount_type'] ?? 'fixed';
+
+        $discountAmount = (float) $row['discount_amount'];
+
+        $minimumQuantity = (int) $row['quantity'];
+
+        // Percentage discounts cannot exceed 100%.
+        if (
+            $discountType === 'percentage' &&
+            $discountAmount > 100
+        ) {
+
+            throw ValidationException::withMessages([
+                'group_buys' =>
+                    'Percentage group buy discounts cannot exceed 100%.',
+            ]);
+        }
+
+        /*
+         * Fixed discounts are applied per ticket, so the discount must
+         * be lower than the cheapest eligible ticket price.
+         */
+        if ($discountType === 'fixed') {
+
             $eligible = $allowedIds
                 ? $categoryPrices->only($allowedIds)
                 : $categoryPrices;
 
             $minPrice = $eligible->min();
 
-            if ($minPrice !== null
-                && (float) $row['discount_amount'] >= (int) $row['quantity'] * $minPrice) {
+            if (
+                $minPrice !== null &&
+                $discountAmount >= $minPrice
+            ) {
+
                 throw ValidationException::withMessages([
-                    'group_buys' => 'A group buy discount must be less than the total price of its tickets.',
+                    'group_buys' =>
+                        'A fixed per-ticket group buy discount must be less than the cheapest eligible ticket price.',
                 ]);
             }
-
-            $data = [
-                'name' => $row['name'] ?? null,
-                'quantity' => (int) $row['quantity'],
-                'discount_amount' => $row['discount_amount'],
-                'ticket_scope' => $scope,
-                'allowed_ticket_category_ids' => $allowedIds,
-                'is_active' => (bool) ($row['is_active'] ?? true),
-            ];
-
-            if (! empty($row['id'])) {
-                $groupBuy = $event->groupBuys()->find($row['id']);
-
-                if ($groupBuy) {
-                    $groupBuy->update($data);
-                    $submittedIds[] = $groupBuy->id;
-                    continue;
-                }
-            }
-
-            $submittedIds[] = $event->groupBuys()->create($data)->id;
         }
 
-        // Deals removed in the form are deleted. Past orders keep their snapshot columns.
-        $event->groupBuys()->whereNotIn('id', $submittedIds)->delete();
+        /*
+        |--------------------------------------------------------------------------
+        | SAVE GROUP BUY
+        |--------------------------------------------------------------------------
+        */
+
+        $data = [
+            'name' => $row['name'] ?? null,
+
+            // Minimum qualifying quantity, not exact quantity.
+            'quantity' => $minimumQuantity,
+
+            'discount_type' => $discountType,
+
+            'discount_amount' => $discountAmount,
+
+            'ticket_scope' => $scope,
+
+            'allowed_ticket_category_ids' => $allowedIds,
+
+            'is_active' => (bool) ($row['is_active'] ?? true),
+        ];
+
+        if (!empty($row['id'])) {
+
+            $groupBuy = $event->groupBuys()
+                ->find($row['id']);
+
+            if ($groupBuy) {
+
+                $groupBuy->update($data);
+
+                $submittedIds[] = $groupBuy->id;
+
+                continue;
+            }
+        }
+
+        $groupBuy = $event->groupBuys()->create($data);
+
+        $submittedIds[] = $groupBuy->id;
     }
+
+    /*
+    |--------------------------------------------------------------------------
+    | DELETE REMOVED DEALS
+    |--------------------------------------------------------------------------
+    |
+    | Existing orders retain their saved Group Buy snapshots.
+    |
+    */
+
+    $event->groupBuys()
+        ->whereNotIn('id', $submittedIds)
+        ->delete();
+}
 
     /**
      * Display Promo Codes management page for a specific event.
@@ -1058,103 +1344,83 @@ class AdminEventController extends Controller
      */
     public function storePromoCode(Request $request, Event $event)
     {
+        $request->merge([
+            'code' => strtoupper(trim((string) $request->input('code'))),
+        ]);
+
         $request->validate([
             'company_name' => 'nullable|string|max:255',
-            'code' => 'required|string|max:50',
+            'code' => ['required', 'string', 'size:4', 'regex:/^[A-Z0-9]{4}$/'],
             'discount_type' => 'required|in:fixed,percentage',
             'discount_value' => 'required|numeric|min:0',
             'promo_quantity' => 'required|integer|min:1|max:500',
             'max_uses' => 'required|integer|min:1',
-            'ticket_category_id' => 'nullable|exists:ticket_categories,id',
+            'promo_scope' => 'required|in:event,ticket',
+            'ticket_category_id' => [
+                'nullable',
+                'required_if:promo_scope,ticket',
+                'integer',
+                'exists:ticket_categories,id',
+            ],
+        ], [
+            'code.size' => 'The promo prefix must be exactly 4 characters.',
+            'code.regex' => 'Use exactly 4 letters or numbers for the promo prefix.',
         ]);
 
-        $quantity = (int) $request->input(
-            'promo_quantity',
-            1
-        );
+        if (
+            $request->input('promo_scope') === 'ticket' &&
+            !$event->ticketCategories()->whereKey($request->input('ticket_category_id'))->exists()
+        ) {
+            throw ValidationException::withMessages([
+                'ticket_category_id' => 'The selected ticket category does not belong to this event.',
+            ]);
+        }
 
-        $baseCode = strtoupper(
-            trim($request->input('code'))
-        );
+        $quantity = (int) $request->input('promo_quantity');
+        $prefix = $request->input('code');
+        $ticketCategoryId = $request->input('promo_scope') === 'ticket'
+            ? $request->input('ticket_category_id')
+            : null;
 
-        if ($quantity > 1) {
-
-            for ($i = 1; $i <= $quantity; $i++) {
-
-                $formattedIndex = str_pad(
-                    $i,
-                    3,
-                    '0',
-                    STR_PAD_LEFT
-                );
-
-                $generatedCode =
-                    "{$baseCode}-{$formattedIndex}";
-
+        DB::transaction(function () use ($request, $event, $quantity, $prefix, $ticketCategoryId) {
+            for ($i = 0; $i < $quantity; $i++) {
                 PromoCode::create([
                     'event_id' => $event->id,
-                    'company_name' =>
-                        $request->input('company_name'),
-                    'code' => $generatedCode,
-
-                    'discount_type' =>
-                        $request->input('discount_type'),
-
-                    'discount_value' =>
-                        $request->input('discount_value'),
-
-                    'max_uses' => 1,
+                    'company_name' => $request->input('company_name'),
+                    'code' => $this->generateUniquePromoCode($prefix),
+                    'discount_type' => $request->input('discount_type'),
+                    'discount_value' => $request->input('discount_value'),
+                    'max_uses' => $quantity > 1 ? 1 : $request->input('max_uses', 1),
                     'uses_count' => 0,
-
-                    'ticket_category_id' =>
-                        $request->input('promo_scope') === 'ticket'
-                            ? $request->input('ticket_category_id')
-                            : null,
-
+                    'ticket_category_id' => $ticketCategoryId,
                     'status' => 'active',
                 ]);
             }
-
-            return redirect()
-                ->back()
-                ->with(
-                    'success',
-                    "Generated {$quantity} promo codes starting with {$baseCode}-001!"
-                );
-        }
-
-        PromoCode::create([
-            'event_id' => $event->id,
-            'company_name' =>
-                $request->input('company_name'),
-
-            'code' => $baseCode,
-
-            'discount_type' =>
-                $request->input('discount_type'),
-
-            'discount_value' =>
-                $request->input('discount_value'),
-
-            'max_uses' =>
-                $request->input('max_uses', 1),
-
-            'uses_count' => 0,
-
-            'ticket_category_id' =>
-                $request->input('promo_scope') === 'ticket'
-                    ? $request->input('ticket_category_id')
-                    : null,
-
-            'status' => 'active',
-        ]);
+        });
 
         return redirect()
             ->back()
-            ->with(
-                'success',
-                "Promo code {$baseCode} created successfully!"
-            );
+            ->with('success', "Generated {$quantity} unique promo code" . ($quantity === 1 ? '' : 's') . " with prefix {$prefix}-.");
+    }
+
+    /**
+     * Generate a globally unique promo code with a four-character prefix
+     * and a four-character random uppercase alphanumeric suffix.
+     */
+    private function generateUniquePromoCode(string $prefix): string
+    {
+        $prefix = strtoupper(trim($prefix));
+        $alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+        do {
+            $suffix = '';
+            for ($i = 0; $i < 4; $i++) {
+                $suffix .= $alphabet[random_int(0, strlen($alphabet) - 1)];
+            }
+            $code = $prefix . '-' . $suffix;
+        } while (PromoCode::where('code', $code)->exists());
+
+        return $code;
     }
 
     /**

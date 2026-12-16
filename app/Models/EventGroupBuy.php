@@ -14,6 +14,7 @@ class EventGroupBuy extends Model
         'name',
         'quantity',
         'discount_amount',
+        'discount_type',
         'ticket_scope',
         'allowed_ticket_category_ids',
         'is_active',
@@ -32,8 +33,7 @@ class EventGroupBuy extends Model
     }
 
     public function orders()
-{
-    return $this->hasMany(Order::class, 'group_buy_id');
-}
-
+    {
+        return $this->hasMany(Order::class, 'group_buy_id');
+    }
 }

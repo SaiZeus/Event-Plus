@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Jobs\SendTicketEmailJob;
+use App\Services\OrderTshirtFulfillmentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
@@ -54,7 +55,6 @@ class MmqrCallbackController extends Controller
                 }
 
                 // Do not process an order that has already been paid.
-                // This also prevents a later failure callback from downgrading it.
                 $currentStatus = strtolower((string) $order->payment_status);
 
                 if (in_array($currentStatus, ['paid', 'approved', 'completed'], true)) {
@@ -66,16 +66,16 @@ class MmqrCallbackController extends Controller
                 }
 
                 if ($transStatusCode === 'SUCCESS') {
-                    // Check capacity before confirming payment.
+
+                    // Check ticket capacity before confirming payment.
                     foreach ($order->attendees as $attendee) {
                         $category = $attendee->ticketCategory;
 
                         if ($category && $category->capacity !== null) {
                             if (($category->tickets_sold + 1) > $category->capacity) {
-                                // Flag the order for manual refund/support review.
+
                                 $order->update([
                                     'payment_status' => 'refund_required',
-                                    'transaction_id' => $request->input('transactionId'),
                                 ]);
 
                                 Log::warning(
@@ -91,15 +91,23 @@ class MmqrCallbackController extends Controller
                         }
                     }
 
-                    // Updating the payment status triggers the Order model observer.
-                    // The observer generates ticket codes/bibs and increments tickets_sold.
+                    /*
+                     * Allocate T-shirt stock before marking the order paid.
+                     *
+                     * If the originally selected size is unavailable,
+                     * only the affected attendee receives needs_selection.
+                     * The payment itself is not rejected.
+                     */
+                    app(OrderTshirtFulfillmentService::class)
+                        ->fulfill($order);
+
+                    // Updating payment status triggers the Order model observer.
+                    // It generates ticket codes/bibs and increments tickets_sold.
                     $order->update([
                         'payment_status' => 'paid',
                         'payment_method' => 'MMQR',
-                        'transaction_id' => $request->input('transactionId'),
                     ]);
 
-                    // Do not increment tickets_sold here.
                     // Dispatch ticket emails without blocking the callback response.
                     foreach ($order->attendees as $attendee) {
                         SendTicketEmailJob::dispatch($attendee);

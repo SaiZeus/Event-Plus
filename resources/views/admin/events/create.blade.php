@@ -32,6 +32,9 @@
 
     $customSizes = array_values(array_diff($selectedTshirtSizes, $standardSizes));
 
+    $enableTshirt = $hasOld ? (bool) old('enable_tshirt') : false;
+    $tshirtInventoryMode = old('tshirt_inventory_mode', 'shared');
+
     $enableBib = $hasOld ? (bool) old('enable_bib_number') : true;
     $shareBib = (string) old('share_bib_prefix', '1');
 
@@ -582,7 +585,7 @@
                     <summary class="ce-card-head">
                         <span class="ce-card-head-text">
                             <h2>Group buy deals</h2>
-                            <p>Give a discount when runners buy several tickets together.</p>
+                            <p>Give each eligible ticket a discount when runners register as a group.</p>
                         </span>
                         <span class="ce-opt-tag">Optional</span>
                         <i class="fa-solid fa-chevron-down ce-chevron" aria-hidden="true"></i>
@@ -593,8 +596,8 @@
                         <div class="ce-note">
                             <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
                             <div>
-                                Each deal sets how many tickets a group must buy (2 or more) and how much is taken off the total.
-                                You can add several deals. Group buy orders can't use promo codes.
+                                Each deal sets the minimum number of tickets required (2 or more) and the discount applied to each eligible ticket.
+                                For example, a 1,000 MMK discount on 5 tickets gives 5,000 MMK total savings. Promo codes can also be applied alongside the group buy discount.
                             </div>
                         </div>
 
@@ -643,22 +646,25 @@
                             @endforeach
                         </div>
 
-                        {{-- T-shirt sizes --}}
-                        <div id="tshirt_sizes_config_box" class="ce-panel" style="margin-top:16px;"
-                             {{ in_array('tshirt_size', $enabledFields) ? '' : 'hidden' }}>
+                        {{-- T-shirt inventory --}}
+                        <h3 class="ce-sub">T-shirt inventory</h3>
+                        <label class="ce-switch">
+                            <input type="checkbox" name="enable_tshirt" id="enable_tshirt" value="1" {{ $enableTshirt ? 'checked' : '' }}>
+                            <span class="ce-switch-ui" aria-hidden="true"></span>
+                            <span>Require every attendee to select a T-shirt size</span>
+                        </label>
+                        <p class="ce-help">When disabled, no T-shirt selection is shown and no stock is used.</p>
 
-                            <span class="ce-label">Available T-shirt sizes</span>
-                            <p class="ce-help" style="margin:-2px 0 12px;">Pick the sizes runners can choose from.</p>
-
+                        <div id="tshirt_inventory_wrapper" class="ce-panel" style="margin-top:14px;" {{ $enableTshirt ? '' : 'hidden' }}>
+                            <span class="ce-label">Available T-shirt sizes <span class="ce-req">*</span></span>
+                            <p class="ce-help" style="margin:-2px 0 12px;">Choose the sizes attendees can select. The existing registration field setting above remains separate.</p>
                             <div class="ce-size-grid" id="tshirt_sizes_grid">
                                 @foreach($standardSizes as $size)
                                     <label class="ce-check">
-                                        <input type="checkbox" name="tshirt_sizes[]" value="{{ $size }}"
-                                               {{ in_array($size, $selectedTshirtSizes) ? 'checked' : '' }}>
+                                        <input type="checkbox" name="tshirt_sizes[]" value="{{ $size }}" {{ in_array($size, $selectedTshirtSizes) ? 'checked' : '' }}>
                                         <span>{{ $size }}</span>
                                     </label>
                                 @endforeach
-
                                 @foreach($customSizes as $customSize)
                                     <label class="ce-check">
                                         <input type="checkbox" name="tshirt_sizes[]" value="{{ $customSize }}" checked>
@@ -666,15 +672,28 @@
                                     </label>
                                 @endforeach
                             </div>
-
                             <div class="ce-add-size">
-                                <input type="text" id="custom_tshirt_input" class="ce-input"
-                                       placeholder="Add a custom size, e.g. 4XL or Kids M"
-                                       aria-label="Custom T-shirt size">
-                                <button type="button" id="add_custom_tshirt_btn" class="ce-btn ce-btn-soft">
-                                    <i class="fa-solid fa-plus" aria-hidden="true"></i> Add
-                                </button>
+                                <input type="text" id="custom_tshirt_input" class="ce-input" placeholder="Add a custom size, e.g. 4XL or Kids M" aria-label="Custom T-shirt size">
+                                <button type="button" id="add_custom_tshirt_btn" class="ce-btn ce-btn-soft"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add</button>
                             </div>
+
+                            <fieldset class="ce-radio-group" style="margin-top:18px;">
+                                <legend>Inventory type</legend>
+                                <label class="ce-radio">
+                                    <input type="radio" name="tshirt_inventory_mode" value="shared" {{ $tshirtInventoryMode === 'shared' ? 'checked' : '' }}>
+                                    <span><strong>Shared stock</strong><small>One quantity per size for the whole event.</small></span>
+                                </label>
+                                <label class="ce-radio">
+                                    <input type="radio" name="tshirt_inventory_mode" value="separate" {{ $tshirtInventoryMode === 'separate' ? 'checked' : '' }}>
+                                    <span><strong>Separate stock per ticket type</strong><small>Set a different quantity for each ticket type.</small></span>
+                                </label>
+                            </fieldset>
+
+                            <div id="tshirt_shared_stock_box">
+                                <span class="ce-label">Available stock by size</span>
+                                <div id="tshirt_shared_stock_inputs" class="ce-grid-4"></div>
+                            </div>
+                            <p class="ce-help" id="tshirt_separate_stock_help" hidden>Set the available quantity for each size inside every ticket type below.</p>
                         </div>
 
                         {{-- BIB --}}
@@ -953,6 +972,11 @@
             </label>
         </div>
 
+        <div class="ce-tshirt-category-stock" style="margin-top:14px; padding-top:14px; border-top:1px dashed var(--ce-line);" hidden>
+            <strong style="display:block; margin-bottom:10px;">T-shirt stock for this ticket type</strong>
+            <div class="ce-grid-4 ce-tshirt-category-stock-inputs"></div>
+        </div>
+
         <div class="ce-bib-fields" hidden>
             <div class="ce-grid-4">
                 <label class="ce-field">
@@ -990,8 +1014,9 @@
             </label>
 
             <label class="ce-field">
-                <span>Discount (MMK) <span class="ce-req" aria-hidden="true">*</span></span>
+                <span>Discount per ticket (MMK) <span class="ce-req" aria-hidden="true">*</span></span>
                 <input type="number" min="0.01" step="0.01" name="group_buys[__INDEX__][discount_amount]" required placeholder="20" class="ce-input">
+                <small class="ce-help">This amount is deducted from each eligible ticket, not once from the whole group.</small>
             </label>
         </div>
 
@@ -1149,60 +1174,104 @@ document.addEventListener('DOMContentLoaded', function () {
     $('bannerRemoveBtn').addEventListener('click', clearBanner);
 
     /* ---------------------------------------------------------
-       T-shirt sizes
+       T-shirt inventory settings
     --------------------------------------------------------- */
-    const tshirtToggle = $('field_toggle_tshirt_size');
-    const tshirtBox = $('tshirt_sizes_config_box');
+    const tshirtToggle = $('enable_tshirt');
+    const tshirtWrapper = $('tshirt_inventory_wrapper');
     const tshirtGrid = $('tshirt_sizes_grid');
     const customInput = $('custom_tshirt_input');
     const addCustomBtn = $('add_custom_tshirt_btn');
+    const sharedStockInputs = $('tshirt_shared_stock_inputs');
+    const sharedStockBox = $('tshirt_shared_stock_box');
+    const separateStockHelp = $('tshirt_separate_stock_help');
 
-    if (tshirtToggle && tshirtBox) {
-        tshirtToggle.addEventListener('change', function () {
-            tshirtBox.hidden = !this.checked;
+    function selectedTshirtSizes() {
+        return Array.from(tshirtGrid.querySelectorAll('input[name="tshirt_sizes[]"]:checked')).map(input => input.value);
+    }
+
+    function tshirtMode() {
+        return document.querySelector('input[name="tshirt_inventory_mode"]:checked')?.value || 'shared';
+    }
+
+    function currentStockValue(container, size) {
+        const input = Array.from(container.querySelectorAll('input')).find(el => el.dataset.size === size);
+        return input ? input.value : '0';
+    }
+
+    function makeStockInput(name, size, value) {
+        const label = document.createElement('label');
+        label.className = 'ce-field';
+        const title = document.createElement('span');
+        title.textContent = size + ' quantity';
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.min = '0';
+        input.step = '1';
+        input.name = name;
+        input.value = value ?? '0';
+        input.className = 'ce-input';
+        input.required = tshirtToggle.checked;
+        input.disabled = !tshirtToggle.checked;
+        input.dataset.size = size;
+        label.append(title, input);
+        return label;
+    }
+
+    function renderTshirtStockInputs() {
+        const sizes = selectedTshirtSizes();
+        const sharedValues = {};
+        sharedStockInputs.querySelectorAll('input').forEach(input => sharedValues[input.dataset.size] = input.value);
+        sharedStockInputs.replaceChildren();
+        sizes.forEach(size => sharedStockInputs.appendChild(makeStockInput('tshirt_stock_shared[' + size + ']', size, sharedValues[size] ?? '0')));
+
+        document.querySelectorAll('.ce-category').forEach(row => {
+            const box = row.querySelector('.ce-tshirt-category-stock');
+            const inputs = row.querySelector('.ce-tshirt-category-stock-inputs');
+            if (!box || !inputs) return;
+            const values = {};
+            inputs.querySelectorAll('input').forEach(input => values[input.dataset.size] = input.value);
+            inputs.replaceChildren();
+            sizes.forEach(size => inputs.appendChild(makeStockInput('tshirt_stock_categories[' + row.dataset.catIndex + '][' + size + ']', size, values[size] ?? '0')));
+            box.hidden = !tshirtToggle.checked || tshirtMode() !== 'separate';
         });
+
+        const sharedMode = tshirtMode() === 'shared';
+        sharedStockBox.hidden = !sharedMode;
+        separateStockHelp.hidden = sharedMode;
+        sharedStockInputs.querySelectorAll('input').forEach(input => {
+            input.disabled = !tshirtToggle.checked || !sharedMode;
+            input.required = tshirtToggle.checked && sharedMode;
+        });
+    }
+
+    function applyTshirtState() {
+        tshirtWrapper.hidden = !tshirtToggle.checked;
+        tshirtGrid.querySelectorAll('input').forEach(input => {
+            input.disabled = !tshirtToggle.checked;
+            input.required = false;
+        });
+        document.querySelectorAll('input[name="tshirt_inventory_mode"]').forEach(input => input.disabled = !tshirtToggle.checked);
+        renderTshirtStockInputs();
     }
 
     function addCustomSize() {
         const value = customInput.value.trim().toUpperCase();
         if (!value) return;
-
-        const existing = Array.prototype.find.call(
-            tshirtGrid.querySelectorAll('input[type="checkbox"]'),
-            input => input.value.toUpperCase() === value
-        );
-
-        if (existing) {
-            existing.checked = true;
-            customInput.value = '';
-            return;
-        }
-
+        const existing = Array.from(tshirtGrid.querySelectorAll('input[type="checkbox"]')).find(input => input.value.toUpperCase() === value);
+        if (existing) { existing.checked = true; customInput.value = ''; renderTshirtStockInputs(); return; }
         const label = document.createElement('label');
         label.className = 'ce-check';
-
         const input = document.createElement('input');
-        input.type = 'checkbox';
-        input.name = 'tshirt_sizes[]';
-        input.value = value;
-        input.checked = true;
-
-        const text = document.createElement('span');
-        text.textContent = value;
-
-        label.append(input, text);
-        tshirtGrid.appendChild(label);
-        customInput.value = '';
-        dirty = true;
+        input.type = 'checkbox'; input.name = 'tshirt_sizes[]'; input.value = value; input.checked = true; input.disabled = !tshirtToggle.checked;
+        const text = document.createElement('span'); text.textContent = value;
+        label.append(input, text); tshirtGrid.appendChild(label); customInput.value = ''; renderTshirtStockInputs(); dirty = true;
     }
 
+    tshirtToggle.addEventListener('change', applyTshirtState);
+    tshirtGrid.addEventListener('change', renderTshirtStockInputs);
+    document.querySelectorAll('input[name="tshirt_inventory_mode"]').forEach(input => input.addEventListener('change', renderTshirtStockInputs));
     addCustomBtn.addEventListener('click', addCustomSize);
-    customInput.addEventListener('keydown', function (event) {
-        if (event.key === 'Enter') {
-            event.preventDefault();
-            addCustomSize();
-        }
-    });
+    customInput.addEventListener('keydown', function (event) { if (event.key === 'Enter') { event.preventDefault(); addCustomSize(); } });
 
     /* ---------------------------------------------------------
        BIB settings
@@ -1259,6 +1328,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         applyBibState();
+        renderTshirtStockInputs();
         refreshGroupBuyOptions();
     }
 
@@ -1316,6 +1386,7 @@ document.addEventListener('DOMContentLoaded', function () {
     } else {
         addCategory();
     }
+    applyTshirtState();
 
     /* ---------------------------------------------------------
        Group buy deals
@@ -1423,13 +1494,17 @@ document.addEventListener('DOMContentLoaded', function () {
 
         const lowest = Math.min.apply(null, prices);
         const total = quantity * lowest;
+        const totalDiscount = quantity * discount;
+        const finalTotal = total - totalDiscount;
 
-        if (discount >= total) {
+        if (discount >= lowest) {
             preview.classList.add('is-warning');
-            preview.textContent = 'The discount must be less than the group total (' + quantity + ' x ' + money(lowest) + ' = ' + money(total) + ' MMK).';
+            preview.textContent = 'The discount per ticket must be less than the lowest ticket price (' + money(lowest) + ' MMK).';
         } else {
-            preview.textContent = 'Example at ' + money(lowest) + ' MMK per ticket: ' + quantity + ' x ' + money(lowest) +
-                ' = ' + money(total) + ', minus ' + money(discount) + ' = ' + money(total - discount) + ' MMK.';
+            preview.textContent = 'Example: ' + money(discount) + ' MMK off each ticket. ' +
+                quantity + ' x ' + money(lowest) + ' MMK = ' + money(total) +
+                ' MMK. Total savings: ' + money(totalDiscount) +
+                ' MMK. Group total after discount: ' + money(finalTotal) + ' MMK.';
         }
 
         preview.hidden = false;

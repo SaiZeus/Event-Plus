@@ -12,45 +12,61 @@
 @section('content')
 
 @php
-    $attendeeTotal = $order->attendees->count();
+    $attendees = $order->attendees;
+    $attendeeTotal = $attendees->count();
+    $isGroupBuy = $order->isGroupBuy();
+    $pendingTshirtAttendees = $attendees->filter(
+        fn ($attendee) => $attendee->tshirt_fulfillment_status === 'needs_selection'
+    );
+    $hasPendingTshirtSelection = $pendingTshirtAttendees->isNotEmpty();
+
+    // Load event and stock information for T-shirt replacement.
+    foreach ($attendees as $attendee) {
+        $attendee->loadMissing('ticketCategory.event.tshirtStocks');
+    }
+
+    // Collect promo codes applied to attendees.
+    $appliedPromos = $attendees
+        ->filter(fn ($attendee) => !empty($attendee->promo_code_id))
+        ->groupBy('promo_code_id')
+        ->map(function ($promoAttendees) {
+            $firstAttendee = $promoAttendees->first();
+
+            return [
+                'code' => $firstAttendee->promoCode->code ?? 'Applied promo code',
+                'discount' => $promoAttendees->sum(
+                    fn ($attendee) => (float) ($attendee->discount_amount ?? 0)
+                ),
+            ];
+        });
 @endphp
 
 <div class="suc">
 
-    {{-- =========================================================
-    HERO
-    ========================================================= --}}
-
+    {{-- HERO --}}
     <header class="suc-hero">
-
         <div class="container">
 
             <ol class="suc-steps" aria-label="Registration progress">
-
                 <li class="is-done">
-                    <span class="suc-steps__n" aria-hidden="true"><i class="fas fa-check"></i></span>
+                    <span class="suc-steps__n"><i class="fas fa-check"></i></span>
                     Tickets
                 </li>
-
                 <li class="is-done">
-                    <span class="suc-steps__n" aria-hidden="true"><i class="fas fa-check"></i></span>
+                    <span class="suc-steps__n"><i class="fas fa-check"></i></span>
                     Participant details
                 </li>
-
                 <li class="is-done">
-                    <span class="suc-steps__n" aria-hidden="true"><i class="fas fa-check"></i></span>
+                    <span class="suc-steps__n"><i class="fas fa-check"></i></span>
                     Waiver
                 </li>
-
                 <li class="is-done">
-                    <span class="suc-steps__n" aria-hidden="true"><i class="fas fa-check"></i></span>
+                    <span class="suc-steps__n"><i class="fas fa-check"></i></span>
                     Payment
                 </li>
-
             </ol>
 
             <div class="suc-hero__row">
-
                 <span class="suc-check" aria-hidden="true">
                     <svg viewBox="0 0 52 52" width="52" height="52">
                         <path d="M14 27 L23 36 L39 17" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -58,37 +74,48 @@
                 </span>
 
                 <div>
-
                     <h1 class="suc-title">You're all set</h1>
-
                     <p class="suc-lead">
                         Your payment is confirmed and your registration is complete.
-                        {{ $attendeeTotal === 1 ? 'Your ticket is' : 'Your tickets are' }} ready to download.
+                        @if($hasPendingTshirtSelection)
+                            Please complete the required T-shirt selection below before downloading {{ $attendeeTotal === 1 ? 'your ticket' : 'your tickets' }}.
+                        @else
+                            {{ $attendeeTotal === 1 ? 'Your ticket is' : 'Your tickets are' }} ready to download.
+                        @endif
                     </p>
-
                 </div>
-
             </div>
 
         </div>
-
     </header>
 
-
-    {{-- =========================================================
-    MAIN
-    ========================================================= --}}
-
+    {{-- MAIN --}}
     <main class="suc-main" id="receipt-capture-area">
 
         <div class="container">
 
+            {{-- Flash messages --}}
+            @if(session('success'))
+                <div class="alert alert-success mb-4" role="alert">
+                    {{ session('success') }}
+                </div>
+            @endif
+
+            @if(session('error'))
+                <div class="alert alert-danger mb-4" role="alert">
+                    {{ session('error') }}
+                </div>
+            @endif
+
+            @if($errors->has('tshirt_size'))
+                <div class="alert alert-danger mb-4" role="alert">
+                    {{ $errors->first('tshirt_size') }}
+                </div>
+            @endif
+
             <div class="suc-grid">
 
-                {{-- =================================================
-                     RECEIPT TICKET
-                ================================================== --}}
-
+                {{-- RECEIPT --}}
                 <section class="suc-ticket" aria-label="Receipt">
 
                     <div class="suc-ticket__top">
@@ -119,24 +146,59 @@
 
                             <div>
                                 <dt>Attendees</dt>
-                                <dd>{{ $attendeeTotal }} {{ $attendeeTotal === 1 ? 'attendee' : 'attendees' }}</dd>
+                                <dd>
+                                    {{ $attendeeTotal }}
+                                    {{ $attendeeTotal === 1 ? 'attendee' : 'attendees' }}
+                                </dd>
                             </div>
 
-                            {{-- GROUP BUY: shown only for group buy orders --}}
-                            @if($order->isGroupBuy())
+                            <div>
+                                <dt>Registration type</dt>
+                                <dd>{{ $isGroupBuy ? 'Group Buy' : 'Individual' }}</dd>
+                            </div>
+
+                            @if($isGroupBuy)
 
                                 <div>
-                                    <dt>Group buy applied</dt>
-                                    <dd>
-                                        {{ $order->group_buy_name ?: $order->group_buy_quantity . '-ticket group' }}
-                                    </dd>
+                                    <dt>Group deal</dt>
+                                    <dd>{{ $order->group_buy_name ?: 'Group Buy' }}</dd>
                                 </div>
+
+                                @if(filled($order->group_name))
+                                    <div>
+                                        <dt>Group name</dt>
+                                        <dd>{{ $order->group_name }}</dd>
+                                    </div>
+                                @endif
 
                                 <div>
-                                    <dt>Group discount</dt>
-                                    <dd>- {{ number_format($order->group_buy_discount, 2) }} MMK</dd>
+                                    <dt>Group tickets</dt>
+                                    <dd>{{ $order->group_buy_quantity }}</dd>
                                 </div>
 
+                                @if((float) $order->group_buy_discount > 0)
+                                    <div>
+                                        <dt>Group Buy discount</dt>
+                                        <dd>- {{ number_format($order->group_buy_discount, 2) }} MMK</dd>
+                                    </div>
+                                @endif
+
+                            @endif
+
+                            @if($appliedPromos->isNotEmpty())
+                                @foreach($appliedPromos as $promo)
+                                    <div>
+                                        <dt>Promo code</dt>
+                                        <dd>{{ $promo['code'] }}</dd>
+                                    </div>
+
+                                    @if($promo['discount'] > 0)
+                                        <div>
+                                            <dt>Promo discount</dt>
+                                            <dd>- {{ number_format($promo['discount'], 2) }} MMK</dd>
+                                        </div>
+                                    @endif
+                                @endforeach
                             @endif
 
                         </dl>
@@ -147,7 +209,13 @@
 
                     <div class="suc-ticket__stub">
 
-                        <button type="button" id="download-receipt-btn" class="suc-btn suc-btn--primary">
+                        <button
+                            type="button"
+                            id="download-receipt-btn"
+                            class="suc-btn suc-btn--primary"
+                            {{ $hasPendingTshirtSelection ? 'disabled' : '' }}
+                            aria-disabled="{{ $hasPendingTshirtSelection ? 'true' : 'false' }}"
+                        >
                             <i class="fas fa-download" aria-hidden="true"></i>
                             <span>{{ $attendeeTotal > 1 ? 'Download all tickets (ZIP)' : 'Download ticket' }}</span>
                         </button>
@@ -155,6 +223,13 @@
                         <p class="suc-error" id="download-error" role="alert" hidden>
                             We couldn't prepare your ticket. Please try again. If it keeps failing, contact the organiser with your order number.
                         </p>
+
+                        @if($hasPendingTshirtSelection)
+                            <p class="suc-download-locked">
+                                <i class="fas fa-lock"></i>
+                                Complete all required T-shirt selections to unlock ticket downloads.
+                            </p>
+                        @endif
 
                         <a href="{{ route('home') }}" class="suc-btn suc-btn--outline">
                             <i class="fas fa-home" aria-hidden="true"></i>
@@ -169,13 +244,10 @@
 
                 </section>
 
-
-                {{-- =================================================
-                     SIDE: TICKET LIST + NEXT STEPS
-                ================================================== --}}
-
+                {{-- SIDE --}}
                 <aside class="suc-side">
 
+                    {{-- ATTENDEE TICKETS --}}
                     <section class="suc-card" aria-labelledby="suc-tickets-title">
 
                         <h2 class="suc-h" id="suc-tickets-title">
@@ -184,8 +256,7 @@
 
                         <ul class="suc-people">
 
-                            @foreach($order->attendees as $index => $attendee)
-
+                            @foreach($attendees as $index => $attendee)
                                 <li>
 
                                     <span class="suc-people__icon" aria-hidden="true">
@@ -206,6 +277,7 @@
                                             class="suc-mini"
                                             data-ticket-index="{{ $index }}"
                                             aria-label="Download ticket for {{ $attendee->full_name }}"
+                                            {{ $hasPendingTshirtSelection ? 'disabled' : '' }}
                                         >
                                             <i class="fas fa-download" aria-hidden="true"></i>
                                             <span>Download</span>
@@ -213,14 +285,162 @@
                                     @endif
 
                                 </li>
-
                             @endforeach
 
                         </ul>
 
                     </section>
 
+                    {{-- REQUIRED T-SHIRT SELECTION MODAL --}}
+                    @if($hasPendingTshirtSelection)
+                        <div
+                            class="suc-tshirt-modal"
+                            id="tshirt-required-modal"
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="tshirt-required-title"
+                            aria-describedby="tshirt-required-description"
+                        >
+                            <div class="suc-tshirt-modal__panel">
+                                <div class="suc-tshirt-modal__heading">
+                                    <span class="suc-tshirt-modal__icon"><i class="fas fa-tshirt"></i></span>
+                                    <span class="suc-tshirt-modal__eyebrow">One last step</span>
+                                    <h2 id="tshirt-required-title">Complete your T-shirt selection</h2>
+                                    <p id="tshirt-required-description">
+                                        Some selected sizes became unavailable during payment.
+                                        Choose a replacement size for every attendee listed below.
+                                        You do not need to pay again.
+                                    </p>
+                                    <span class="suc-tshirt-modal__count">
+                                        {{ $pendingTshirtAttendees->count() }}
+                                        {{ $pendingTshirtAttendees->count() === 1 ? 'selection' : 'selections' }} required
+                                    </span>
+                                </div>
 
+                                <div class="suc-tshirt-modal__attendees">
+                    {{-- T-SHIRT REPLACEMENT --}}
+                    @foreach($attendees as $attendee)
+
+                        @if($attendee->tshirt_fulfillment_status === 'needs_selection')
+
+                            @php
+                                $ticketEvent = $attendee->ticketCategory?->event;
+
+                                $configuredSizes = collect($ticketEvent?->tshirt_sizes ?? []);
+
+                                $categoryId = $ticketEvent?->tshirt_inventory_mode === 'separate'
+                                    ? $attendee->ticket_category_id
+                                    : null;
+
+                                $availableTshirtSizes = $configuredSizes->map(function ($size) use (
+                                    $ticketEvent,
+                                    $categoryId
+                                ) {
+                                    $size = strtoupper(trim((string) $size));
+
+                                    $stock = $ticketEvent
+                                        ? $ticketEvent->tshirtStocks->first(function ($stock) use (
+                                            $size,
+                                            $categoryId
+                                        ) {
+                                            return strtoupper(trim((string) $stock->size)) === $size
+                                                && (
+                                                    $categoryId === null
+                                                        ? $stock->ticket_category_id === null
+                                                        : (int) $stock->ticket_category_id === (int) $categoryId
+                                                );
+                                        })
+                                        : null;
+
+                                    return [
+                                        'size' => $size,
+                                        'available' => $stock && (int) $stock->quantity > 0,
+                                    ];
+                                });
+                            @endphp
+
+                            <section class="suc-card suc-tshirt-card">
+
+                                <h2 class="suc-h">
+                                    <i class="fas fa-tshirt"></i>
+                                    T-shirt size required
+                                </h2>
+
+                                <p>
+                                    The originally selected size for
+                                    <strong>{{ $attendee->full_name }}</strong>
+                                    became unavailable during payment.
+                                </p>
+
+                                <p>
+                                    Please choose another available size.
+                                    You do not need to pay again.
+                                </p>
+
+                                @if(!$ticketEvent || !$ticketEvent->enable_tshirt)
+                                    <p class="suc-tshirt-error">
+                                        T-shirt selection is currently unavailable. Please contact the event organiser.
+                                    </p>
+                                @else
+
+                                    <form
+                                        method="POST"
+                                        action="{{ route('checkout.tshirt.replace', [
+                                            'order' => $order,
+                                            'attendee' => $attendee
+                                        ]) }}"
+                                    >
+                                        @csrf
+
+                                        <label for="tshirt-size-{{ $attendee->id }}">
+                                            Select T-shirt size
+                                        </label>
+
+                                        <select
+                                            name="tshirt_size"
+                                            id="tshirt-size-{{ $attendee->id }}"
+                                            class="suc-tshirt-select"
+                                            required
+                                        >
+                                            <option value="">Choose a size</option>
+
+                                            @foreach($availableTshirtSizes as $sizeOption)
+                                                <option
+                                                    value="{{ $sizeOption['size'] }}"
+                                                    {{ !$sizeOption['available'] ? 'disabled' : '' }}
+                                                >
+                                                    {{ $sizeOption['size'] }}{{ !$sizeOption['available'] ? ' - Full' : '' }}
+                                                </option>
+                                            @endforeach
+
+                                        </select>
+
+                                        <button type="submit" class="suc-btn suc-btn--primary">
+                                            <i class="fas fa-check"></i>
+                                            Confirm T-shirt size
+                                        </button>
+
+                                    </form>
+
+                                @endif
+
+                            </section>
+
+                        @endif
+
+                    @endforeach
+
+                                </div>
+
+                                <p class="suc-tshirt-modal__footer">
+                                    <i class="fas fa-lock"></i>
+                                    Ticket downloads will unlock after all selections are confirmed.
+                                </p>
+                            </div>
+                        </div>
+                    @endif
+
+                    {{-- NEXT STEPS --}}
                     <section class="suc-card" aria-labelledby="suc-next-title">
 
                         <h2 class="suc-h" id="suc-next-title">What to do next</h2>
@@ -256,14 +476,11 @@
 
 </div>
 
-
-{{-- =========================================================
-     TICKETS USING SAVED TICKET DESIGN STUDIO SETTINGS
-========================================================= --}}
+{{-- TICKETS USING SAVED TICKET DESIGN STUDIO SETTINGS --}}
 
 <div class="hidden-ticket-container" id="ticket-nodes-wrapper">
 
-    @foreach($order->attendees as $index => $attendee)
+    @foreach($attendees as $index => $attendee)
 
         @php
             $attendee->loadMissing('ticketCategory.event');
@@ -278,9 +495,6 @@
                 ? $design['elements']
                 : [];
 
-            /*
-             * Load the saved background from public storage.
-             */
             $ticketBgBase64 = null;
             $background = $design['background'] ?? null;
 
@@ -298,16 +512,12 @@
                         $backgroundPath = ltrim($background, '/');
 
                         if (str_starts_with($backgroundPath, 'storage/')) {
-                            $backgroundPath = substr(
-                                $backgroundPath,
-                                strlen('storage/')
-                            );
+                            $backgroundPath = substr($backgroundPath, strlen('storage/'));
                         }
 
                         $imageData = \Illuminate\Support\Facades\Storage::disk('public')
                             ->exists($backgroundPath)
-                                ? \Illuminate\Support\Facades\Storage::disk('public')
-                                    ->get($backgroundPath)
+                                ? \Illuminate\Support\Facades\Storage::disk('public')->get($backgroundPath)
                                 : null;
                     }
 
@@ -332,8 +542,7 @@
                             }
                         }
 
-                        $ticketBgBase64 = 'data:' . $mime
-                            . ';base64,' . base64_encode($imageData);
+                        $ticketBgBase64 = 'data:' . $mime . ';base64,' . base64_encode($imageData);
                     }
                 } catch (\Throwable $e) {
                     \Illuminate\Support\Facades\Log::warning(
@@ -347,13 +556,8 @@
                 }
             }
 
-            /*
-             * Ensure the attendee has a verification token.
-             */
             if (empty($attendee->verification_token)) {
-                $attendee->verification_token =
-                    \Illuminate\Support\Str::random(64);
-
+                $attendee->verification_token = \Illuminate\Support\Str::random(64);
                 $attendee->save();
             }
 
@@ -368,19 +572,12 @@
                 'http' => ['timeout' => 5],
             ]);
 
-            $qrImageData = @file_get_contents(
-                $qrApiUrl,
-                false,
-                $qrContext
-            );
+            $qrImageData = @file_get_contents($qrApiUrl, false, $qrContext);
 
             $qrBase64 = $qrImageData
                 ? 'data:image/png;base64,' . base64_encode($qrImageData)
                 : null;
 
-            /*
-             * Values available to the saved design elements.
-             */
             $elementValues = [
                 'attendee_name' => $attendee->full_name ?? '',
                 'phone' => $attendee->phone ?? '',
@@ -390,17 +587,10 @@
             ];
         @endphp
 
-        <div
-            class="ticket-wrapper"
-            id="render-ticket-node-{{ $index }}"
-        >
+        <div class="ticket-wrapper" id="render-ticket-node-{{ $index }}">
 
             @if($ticketBgBase64)
-                <img
-                    src="{{ $ticketBgBase64 }}"
-                    class="ticket-bg"
-                    alt="Ticket background"
-                >
+                <img src="{{ $ticketBgBase64 }}" class="ticket-bg" alt="Ticket background">
             @endif
 
             @foreach($elements as $element)
@@ -419,8 +609,7 @@
 
                     $color = $element['color'] ?? '#222222';
 
-                    if (!is_string($color) ||
-                        !preg_match('/^#[0-9a-fA-F]{6}$/', $color)) {
+                    if (!is_string($color) || !preg_match('/^#[0-9a-fA-F]{6}$/', $color)) {
                         $color = '#222222';
                     }
 
@@ -435,9 +624,6 @@
                         $rotation
                     );
 
-                    /*
-                     * Preserve the existing JavaScript ticket filename logic.
-                     */
                     $elementClass = 'ticket-element';
 
                     if ($type === 'qr') {
@@ -447,17 +633,12 @@
                     }
                 @endphp
 
-                <div
-                    class="{{ $elementClass }}"
-                    style="{{ $elementStyle }}"
-                >
+                <div class="{{ $elementClass }}" style="{{ $elementStyle }}">
+
                     @if($type === 'qr')
 
                         @if($qrBase64)
-                            <img
-                                src="{{ $qrBase64 }}"
-                                alt="Ticket verification QR code"
-                            >
+                            <img src="{{ $qrBase64 }}" alt="Ticket verification QR code">
                         @endif
 
                     @elseif(array_key_exists($type, $elementValues))
@@ -467,6 +648,7 @@
                         </span>
 
                     @endif
+
                 </div>
 
             @endforeach
@@ -479,19 +661,11 @@
 
 @endsection
 
-
-{{-- =========================================================
-     STYLES
-========================================================= --}}
+{{-- STYLES --}}
 
 @push('styles')
 
 <style>
-
-/* =========================================================
-   TOKENS (shared with the rest of the booking flow)
-========================================================= */
-
 .suc {
     --suc-ink: #17122b;
     --suc-muted: #6b6580;
@@ -502,15 +676,10 @@
     --suc-bg: #faf8ff;
     --suc-green: #15803d;
     --suc-display: 'Bricolage Grotesque', system-ui, -apple-system, 'Segoe UI', sans-serif;
-
     color: var(--suc-ink);
 }
 
-
-/* =========================================================
-   HERO
-========================================================= */
-
+/* HERO */
 .suc-hero {
     padding: clamp(1.5rem, 3.5vw, 2.5rem) 0 clamp(4rem, 8vw, 6rem);
     background:
@@ -602,11 +771,7 @@
     line-height: 1.65;
 }
 
-
-/* =========================================================
-   MAIN
-========================================================= */
-
+/* MAIN */
 .suc-main {
     position: relative;
     z-index: 3;
@@ -632,11 +797,7 @@
     font-weight: 600;
 }
 
-
-/* =========================================================
-   RECEIPT TICKET
-========================================================= */
-
+/* RECEIPT */
 .suc-ticket {
     position: relative;
     overflow: hidden;
@@ -649,7 +810,7 @@
 
 @keyframes suc-drop {
     from { opacity: 0; transform: translateY(-24px); }
-    to   { opacity: 1; transform: translateY(0); }
+    to { opacity: 1; transform: translateY(0); }
 }
 
 .suc-ticket__top {
@@ -679,9 +840,7 @@
     font-weight: 700;
 }
 
-.suc-paid i {
-    font-size: 0.75rem;
-}
+.suc-paid i { font-size: 0.75rem; }
 
 .suc-amount {
     margin: 0.2rem 0 1.5rem;
@@ -732,13 +891,9 @@
     overflow-wrap: anywhere;
 }
 
-.suc-order {
-    font-variant-numeric: tabular-nums;
-}
+.suc-order { font-variant-numeric: tabular-nums; }
 
-
-/* ---------- Perforation with punched notches ---------- */
-
+/* PERFORATION */
 .suc-ticket__perf {
     position: relative;
     height: 0;
@@ -768,9 +923,7 @@
     clip-path: inset(0 50% 0 0);
 }
 
-
-/* ---------- Stub ---------- */
-
+/* STUB */
 .suc-ticket__stub {
     display: grid;
     gap: 0.75rem;
@@ -795,13 +948,9 @@
     line-height: 1.5;
 }
 
-.suc-error[hidden] {
-    display: none;
-}
+.suc-error[hidden] { display: none; }
 
-
-/* ---------- Buttons ---------- */
-
+/* BUTTONS */
 .suc-btn {
     display: inline-flex;
     align-items: center;
@@ -818,11 +967,7 @@
     line-height: 1;
     text-decoration: none !important;
     cursor: pointer;
-    transition:
-        transform 0.2s ease,
-        background-color 0.2s ease,
-        box-shadow 0.2s ease,
-        color 0.2s ease;
+    transition: transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease, color 0.2s ease;
 }
 
 .suc-btn:focus-visible,
@@ -859,11 +1004,7 @@
     color: #fff !important;
 }
 
-
-/* =========================================================
-   SIDE
-========================================================= */
-
+/* SIDE */
 .suc-side {
     display: grid;
     gap: 1.25rem;
@@ -951,9 +1092,7 @@
     transition: background-color 0.2s ease, color 0.2s ease;
 }
 
-.suc-mini i {
-    font-size: 0.8rem;
-}
+.suc-mini i { font-size: 0.8rem; }
 
 .suc-mini:hover:not(:disabled) {
     background: var(--suc-ink);
@@ -965,6 +1104,7 @@
     cursor: progress;
 }
 
+/* NEXT STEPS */
 .suc-how {
     display: grid;
     gap: 1rem;
@@ -994,54 +1134,196 @@
     font-weight: 700;
 }
 
+/* T-SHIRT REPLACEMENT */
+.suc-tshirt-card {
+    border: 1.5px solid #f3b4d1;
+    background: #fffafd;
+}
 
-/* =========================================================
-   SMALL SCREENS
-========================================================= */
+.suc-tshirt-card p {
+    color: var(--suc-muted);
+    font-size: 0.95rem;
+    line-height: 1.6;
+}
 
+.suc-tshirt-card label {
+    display: block;
+    margin: 1rem 0 0.5rem;
+    font-weight: 700;
+}
+
+.suc-tshirt-select {
+    width: 100%;
+    min-height: 3.2rem;
+    padding: 0.75rem 1rem;
+    border: 1.5px solid var(--suc-line);
+    border-radius: 12px;
+    background: #fff;
+    color: var(--suc-ink);
+    font-size: 1rem;
+    margin-bottom: 1rem;
+}
+
+.suc-tshirt-select:focus {
+    outline: 3px solid rgba(124, 58, 237, 0.2);
+    border-color: var(--suc-violet);
+}
+
+.suc-tshirt-select option:disabled { color: #999; }
+
+.suc-tshirt-error {
+    color: #be123c !important;
+    font-size: 0.875rem !important;
+    margin: 0 0 0.75rem;
+}
+
+/* REQUIRED T-SHIRT SELECTION MODAL */
+.suc-tshirt-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: rgba(15, 10, 30, 0.78);
+    backdrop-filter: blur(7px);
+    -webkit-backdrop-filter: blur(7px);
+}
+
+.suc-tshirt-modal__panel {
+    width: min(100%, 620px);
+    max-height: min(90vh, 850px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: clamp(1.25rem, 4vw, 2rem);
+    border: 1px solid var(--suc-line);
+    border-radius: 24px;
+    background: #fff;
+    box-shadow: 0 25px 80px rgba(0, 0, 0, 0.3);
+}
+
+.suc-tshirt-modal__heading {
+    margin-bottom: 1.25rem;
+    text-align: center;
+}
+
+.suc-tshirt-modal__icon {
+    display: grid;
+    place-items: center;
+    width: 3.5rem;
+    height: 3.5rem;
+    margin: 0 auto 0.8rem;
+    border-radius: 18px;
+    background: #fce7f3;
+    color: var(--suc-pink);
+    font-size: 1.5rem;
+}
+
+.suc-tshirt-modal__eyebrow {
+    display: block;
+    margin-bottom: 0.35rem;
+    color: var(--suc-pink-dark);
+    font-size: 0.75rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.suc-tshirt-modal__heading h2 {
+    margin: 0 0 0.65rem;
+    color: var(--suc-ink);
+    font-family: var(--suc-display);
+    font-size: clamp(1.5rem, 4vw, 2rem);
+    font-weight: 800;
+}
+
+.suc-tshirt-modal__heading p {
+    max-width: 48ch;
+    margin: 0 auto 0.9rem;
+    color: var(--suc-muted);
+    line-height: 1.6;
+}
+
+.suc-tshirt-modal__count {
+    display: inline-flex;
+    padding: 0.4rem 0.8rem;
+    border-radius: 999px;
+    background: #fff1f2;
+    color: #9f1239;
+    font-size: 0.85rem;
+    font-weight: 800;
+}
+
+.suc-tshirt-modal__attendees {
+    display: grid;
+    gap: 1rem;
+}
+
+.suc-tshirt-modal__attendees .suc-tshirt-card {
+    margin: 0;
+    box-shadow: none;
+}
+
+.suc-tshirt-modal__footer {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    margin: 1.25rem 0 0;
+    padding-top: 1rem;
+    border-top: 1px solid var(--suc-line);
+    color: var(--suc-muted);
+    font-size: 0.85rem;
+    text-align: center;
+}
+
+.suc-download-locked {
+    margin: 0;
+    color: #9f1239;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    text-align: center;
+}
+
+.suc-btn:disabled,
+.suc-mini:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+/* SMALL SCREENS */
 @media (max-width: 860px) {
-
     .suc-grid {
         grid-template-columns: minmax(0, 1fr);
         max-width: 480px;
     }
-
 }
 
 @media (max-width: 575px) {
-
     .suc-hero__row {
         flex-direction: column;
         align-items: flex-start;
     }
 
-    .suc-people li {
-        flex-wrap: wrap;
-    }
+    .suc-people li { flex-wrap: wrap; }
 
     .suc-mini {
         width: 100%;
         justify-content: center;
     }
-
 }
 
 @media (max-width: 420px) {
-
     .suc-ticket__top,
     .suc-ticket__stub {
         padding-inline: 1.15rem;
     }
-
 }
 
-
-/* =========================================================
-   REDUCED MOTION
-========================================================= */
-
+/* REDUCED MOTION */
 @media (prefers-reduced-motion: reduce) {
-
     .suc *,
     .suc *::before,
     .suc *::after {
@@ -1049,17 +1331,10 @@
         transition: none !important;
     }
 
-    .suc-check path {
-        stroke-dashoffset: 0;
-    }
-
+    .suc-check path { stroke-dashoffset: 0; }
 }
 
-
-/* =========================================================
-   TICKET DESIGN STUDIO RENDERING (used to build the PDFs)
-========================================================= */
-
+/* TICKET DESIGN STUDIO */
 .hidden-ticket-container {
     position: absolute;
     left: -99999px;
@@ -1115,22 +1390,16 @@
     height: 100%;
     object-fit: fill;
 }
-
 </style>
 
 @endpush
 
-
-{{-- =========================================================
-     EXTERNAL LIBRARIES + DOWNLOAD LOGIC
-========================================================= --}}
+{{-- EXTERNAL LIBRARIES + DOWNLOAD LOGIC --}}
 
 @push('scripts')
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
-
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.2/jszip.min.js"></script>
 
 <script>
@@ -1142,30 +1411,29 @@ document.addEventListener('DOMContentLoaded', function () {
     const errorBox = document.getElementById('download-error');
     const miniButtons = document.querySelectorAll('[data-ticket-index]');
 
-    const attendeeCount = {{ $order->attendees->count() }};
+    const attendeeCount = {{ $attendeeTotal }};
+    const hasPendingTshirtSelection = @json($hasPendingTshirtSelection);
 
-    // Only what the downloads need (names and ticket codes)
     const attendees = @json(
-        $order->attendees
-            ->map(fn ($a) => ['full_name' => $a->full_name, 'ticket_code' => $a->ticket_code])
-            ->values()
+        $attendees->map(fn ($a) => [
+            'full_name' => $a->full_name,
+            'ticket_code' => $a->ticket_code
+        ])->values()
     );
 
     let busy = false;
 
-
-    /* =========================================================
-       HELPERS
-    ========================================================= */
-
     function setBusy(state) {
         busy = state;
 
-        downloadBtn.disabled = state;
+        const downloadsLocked = hasPendingTshirtSelection;
+
+        downloadBtn.disabled = state || downloadsLocked;
+        downloadBtn.setAttribute('aria-disabled', downloadsLocked ? 'true' : 'false');
         downloadBtn.setAttribute('aria-busy', state ? 'true' : 'false');
 
         miniButtons.forEach(function (btn) {
-            btn.disabled = state;
+            btn.disabled = state || downloadsLocked;
         });
     }
 
@@ -1173,7 +1441,6 @@ document.addEventListener('DOMContentLoaded', function () {
         if (errorBox) errorBox.hidden = !show;
     }
 
-    /* Renders one ticket node to a landscape PDF */
     async function buildPdf(index) {
 
         const ticketNode = document.getElementById('render-ticket-node-' + index);
@@ -1219,16 +1486,37 @@ document.addEventListener('DOMContentLoaded', function () {
         };
     }
 
+    // Keep the required-selection modal non-dismissible while any attendee is pending.
+    if (hasPendingTshirtSelection) {
+        document.body.style.overflow = 'hidden';
 
-    /* =========================================================
-       ONE TICKET (per-attendee button)
-    ========================================================= */
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+        }, true);
 
+        const requiredModal = document.getElementById('tshirt-required-modal');
+        if (requiredModal) {
+            requiredModal.addEventListener('click', function (event) {
+                if (event.target === requiredModal) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                }
+            });
+        }
+
+        const firstSelection = document.querySelector('#tshirt-required-modal select');
+        if (firstSelection) firstSelection.focus();
+    }
+
+    // Individual ticket download
     miniButtons.forEach(function (btn) {
 
         btn.addEventListener('click', async function () {
 
-            if (busy) return;
+            if (busy || hasPendingTshirtSelection) return;
 
             const index = parseInt(btn.getAttribute('data-ticket-index'), 10);
             const originalHtml = btn.innerHTML;
@@ -1254,14 +1542,10 @@ document.addEventListener('DOMContentLoaded', function () {
 
     });
 
-
-    /* =========================================================
-       MAIN BUTTON: ONE PDF, OR A ZIP OF ALL TICKETS
-    ========================================================= */
-
+    // Main download button
     downloadBtn.addEventListener('click', async function () {
 
-        if (busy) return;
+        if (busy || hasPendingTshirtSelection) return;
 
         const originalHtml = downloadBtn.innerHTML;
 
@@ -1292,7 +1576,6 @@ document.addEventListener('DOMContentLoaded', function () {
 
                     const result = await buildPdf(i);
 
-                    // Keep file names unique inside the ZIP
                     let filename = result.filename;
 
                     if (usedNames[filename]) {
@@ -1316,7 +1599,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 link.click();
 
                 URL.revokeObjectURL(link.href);
-
             }
 
         } catch (err) {

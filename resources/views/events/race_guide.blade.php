@@ -242,6 +242,7 @@
                     {{-- GROUP BUY: keep the chosen deal --}}
 @if(!empty($groupBuyId))
     <input type="hidden" name="group_buy_id" value="{{ $groupBuyId }}">
+    <input type="hidden" name="group_name" value="{{ $groupName ?? '' }}">
 @endif
 
                     {{-- ATTENDEE DATA (UNCHANGED) --}}

@@ -29,6 +29,8 @@ class Event extends Model
         'burmese_race_guide',
         'enabled_fields',
         'tshirt_sizes',
+        'enable_tshirt',
+        'tshirt_inventory_mode',
         'enable_bib_number',
         'share_bib_prefix',
         'event_bib_prefix',
@@ -38,6 +40,7 @@ class Event extends Model
     protected $casts = [
         'enabled_fields' => 'array',
         'tshirt_sizes' => 'array',
+        'enable_tshirt' => 'boolean',
         'enable_bib_number' => 'boolean',
         'share_bib_prefix' => 'boolean',
         'latitude' => 'decimal:7',
@@ -70,8 +73,12 @@ class Event extends Model
     }
 
     public function groupBuys()
-{
-    return $this->hasMany(EventGroupBuy::class);
-}
+    {
+        return $this->hasMany(EventGroupBuy::class);
+    }
 
+    public function tshirtStocks()
+    {
+        return $this->hasMany(EventTshirtStock::class);
+    }
 }

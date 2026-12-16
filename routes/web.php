@@ -83,6 +83,10 @@ Route::post('/checkout/process', [CheckoutController::class, 'process'])->name('
 Route::get('/checkout/payment/{order}', [CheckoutController::class, 'showPayment'])->name('checkout.payment');
 Route::post('/checkout/complete/{order}', [CheckoutController::class, 'completePayment'])->name('checkout.complete');
 Route::get('/checkout/success/{order}', [CheckoutController::class, 'success'])->name('checkout.success');
+Route::post(
+    '/checkout/success/{order}/attendees/{attendee}/tshirt-size',
+    [CheckoutController::class, 'replaceTshirtSize']
+)->name('checkout.tshirt.replace');
 
 // Admin Guest Routes (Authentication)
 Route::prefix('admin')->name('admin.')->group(function () {
