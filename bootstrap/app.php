@@ -20,6 +20,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'restrict.event.admin' => \App\Http\Middleware\RestrictEventAdmin::class,
         ]);
+
+        // Allow CB Bank MMQR callbacks during maintenance mode.
+        $middleware->preventRequestsDuringMaintenance([
+            'api/payment/mmqr/callback',
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

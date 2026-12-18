@@ -60,6 +60,7 @@ class EventAttendeesSheet implements
                               $sub->where('event_id', $this->event->id);
                           });
                     })
+                    ->where("order_number", "!=", "ORD-XA9ZET4Q")
                     ->whereIn(DB::raw('LOWER(payment_status)'), $this->paidStatuses())
                     ->sum('total_amount');
 

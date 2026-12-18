@@ -12,7 +12,7 @@ return [
         'tid'       => env('MMQR_UAT_TID', '52912778'),
     ],
 
-    'production' => [
+    'prod' => [
     'base_url'  => env('CB_BANK_MMQ_BASE_URL', 'https://myanmarpay.cbbank.com.mm:7443/dynamicqrapi/v1'),
     'user_id'   => env('CB_BANK_MMQ_USER_ID', 'EVENTPLUS'),
     'password'  => env('CB_BANK_MMQ_PASSWORD', 'c.nN0DfM6LQXP0i6+d!a-)tp:'),

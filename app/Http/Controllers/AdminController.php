@@ -19,6 +19,7 @@ class AdminController extends Controller
 
         // 1. Total Revenue
         $totalRevenue = Order::where($paidFilter)
+            ->where("order_number", "!=", "ORD-XA9ZET4Q")
             ->where(function ($query) {
                 $query->whereHas('event')
                       ->orWhereHas('attendees.ticketCategory.event');
@@ -83,6 +84,7 @@ class AdminController extends Controller
         // 6. Revenue Breakdown per Event
         $eventRevenueBreakdown = Event::all()->map(function ($event) use ($paidFilter) {
             $event->real_revenue = Order::where($paidFilter)
+                ->where("order_number", "!=", "ORD-XA9ZET4Q")
                 ->where(function ($q) use ($event) {
                     $q->where('event_id', $event->id)
                       ->orWhereHas('attendees.ticketCategory', function ($sub) use ($event) {
