@@ -28,6 +28,7 @@ class Order extends Model
     'qr_code_info',
     'qr_reference_no',
     'payment_expires_at',
+'order_timeout_at',
     'bank_transaction_id',
     'paid_at',
 ];
@@ -36,6 +37,7 @@ protected $casts = [
     'total_amount' => 'decimal:2',
     'group_buy_discount' => 'decimal:2',
     'payment_expires_at' => 'datetime',
+'order_timeout_at' => 'datetime',
     'paid_at' => 'datetime',
 ];
 

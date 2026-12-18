@@ -1485,6 +1485,7 @@ private function syncGroupBuys(
                     );
                 }
             )
+            ->where("order_number", "!=", "ORD-XA9ZET4Q")
             ->whereRaw(
                 "LOWER(payment_status) IN ('paid', 'approved', 'completed')"
             )
