@@ -502,6 +502,105 @@ class OrderTshirtFulfillmentService
     }
 
     /**
+     * Expire a pending order after its five-minute deadline
+     * and release its T-shirt reservations atomically.
+     *
+     * This is the dedicated timeout path. It does not require
+     * a CB Bank status check.
+     */
+    public function expirePendingOrder(Order $order): array
+    {
+        return DB::transaction(function () use ($order) {
+
+            // Lock the order first to prevent races with payment callbacks.
+            $lockedOrder = Order::whereKey($order->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (
+                strtolower((string) $lockedOrder->payment_status) !== 'pending'
+            ) {
+                return [
+                    'expired' => false,
+                    'released' => 0,
+                ];
+            }
+
+            // Existing orders without a timeout remain untouched.
+            if (
+                ! $lockedOrder->order_timeout_at
+                || Carbon::parse($lockedOrder->order_timeout_at)->isFuture()
+            ) {
+                return [
+                    'expired' => false,
+                    'released' => 0,
+                ];
+            }
+
+            // Read reservation keys before locking stock rows.
+            $snapshot = OrderTshirtReservation::where(
+                'order_id',
+                $lockedOrder->id
+            )
+                ->where('status', 'reserved')
+                ->orderBy('id')
+                ->get();
+
+            $groups = [];
+
+            foreach ($snapshot as $reservation) {
+                $key = $this->groupKey(
+                    $reservation->event_id,
+                    $reservation->ticket_category_id,
+                    $reservation->size
+                );
+
+                $groups[$key] = [
+                    'event_id' => $reservation->event_id,
+                    'ticket_category_id' => $reservation->ticket_category_id,
+                    'size' => $reservation->size,
+                ];
+            }
+
+            ksort($groups);
+
+            $releasedCount = 0;
+
+            if (! empty($groups)) {
+                // Preserve the existing stock-before-reservation lock order.
+                $this->lockStockRows($groups);
+
+                $reservations = OrderTshirtReservation::where(
+                    'order_id',
+                    $lockedOrder->id
+                )
+                    ->where('status', 'reserved')
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get();
+
+                foreach ($reservations as $reservation) {
+                    $reservation->update([
+                        'status' => 'released',
+                    ]);
+                }
+
+                $releasedCount = $reservations->count();
+            }
+
+            // Fail the order in the same transaction as the stock release.
+            $lockedOrder->payment_status = 'failed';
+            $lockedOrder->save();
+
+            return [
+                'expired' => true,
+                'released' => $releasedCount,
+            ];
+
+        }, 3);
+    }
+
+    /**
      * Release reservations only after the bank has confirmed
      * that the payment was unsuccessful.
      *
