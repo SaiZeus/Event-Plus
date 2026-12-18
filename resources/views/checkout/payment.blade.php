@@ -188,26 +188,7 @@
                                 </span>
                             </p>
 
-                            {{-- DONE BUTTON --}}
-                            @if(!$isExpired && $qrPayload && !$paymentError)
-                                <form
-                                    action="{{ route('checkout.complete', $order) }}"
-                                    method="POST"
-                                    class="pay-done"
-                                    id="pay-done"
-                                >
-                                    @csrf
-
-                                    <button type="submit" class="pay-btn pay-btn--primary done-payment-btn" id="pay-done-btn">
-                                        <i class="fas fa-check-circle" aria-hidden="true"></i>
-                                        <span>Done, I've paid</span>
-                                    </button>
-
-                                    <p class="pay-done__note" id="pay-done-note">
-                                        Only press this after you've completed the payment in your banking app.
-                                    </p>
-                                </form>
-                            @endif
+                            
 
                             {{-- Shown after the QR expires --}}
                             <div class="pay-expired-actions" id="pay-expired-actions" @if(!$isExpired) hidden @endif>
@@ -1061,8 +1042,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const qrExpired = document.getElementById('pay-qr-expired');
     const expiredActions = document.getElementById('pay-expired-actions');
 
-    const doneForm = document.getElementById('pay-done');
-    const doneBtn = document.getElementById('pay-done-btn');
+    
 
     let paidRedirecting = false;
     let expired = initiallyExpired || !expiresAt || !hasQr;
@@ -1218,29 +1198,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    // Temporary local testing button.
-    if (doneForm && doneBtn) {
-        doneForm.addEventListener('submit', function (event) {
-            if (expired || hasPaymentError) {
-                event.preventDefault();
-                return;
-            }
-
-            doneBtn.disabled = true;
-
-            const label = doneBtn.querySelector('span');
-
-            if (label) {
-                label.textContent = 'Checking…';
-            }
-        });
-
-        window.addEventListener('pageshow', function () {
-            if (!paidRedirecting && !expired) {
-                doneBtn.disabled = false;
-            }
-        });
-    }
+    
 
 });
 </script>
