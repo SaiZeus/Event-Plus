@@ -288,6 +288,7 @@ $totalAmount = round(max(0, $totalAfterDiscounts), 2);
 
                 'payment_method' => 'MMQR',
                 'payment_status' => 'pending',
+                'order_timeout_at' => now()->addMinutes(5),
             ]);
 
             /*
