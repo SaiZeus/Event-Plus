@@ -23,6 +23,20 @@ class Order extends Model
     'payment_method',
     'payment_status',
     'payment_proof',
+
+    // MMQR tracking
+    'qr_code_info',
+    'qr_reference_no',
+    'payment_expires_at',
+    'bank_transaction_id',
+    'paid_at',
+];
+
+protected $casts = [
+    'total_amount' => 'decimal:2',
+    'group_buy_discount' => 'decimal:2',
+    'payment_expires_at' => 'datetime',
+    'paid_at' => 'datetime',
 ];
 
     /**
@@ -270,5 +284,11 @@ public function isGroupBuy(): bool
 {
     return ! is_null($this->group_buy_quantity);
 }
+
+public function tshirtReservations()
+{
+    return $this->hasMany(OrderTshirtReservation::class);
+}
+
 }
 

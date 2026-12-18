@@ -2401,6 +2401,16 @@ document.addEventListener('DOMContentLoaded', function () {
     let appliedPromos = {};
     let checkoutVisible = false;
 
+    // Previous registration data, flashed after a reservation conflict.
+    const restoredAttendees = {!! \Illuminate\Support\Js::from(old('attendees', [])) !!};
+    const restoredGroupBuyId = {!! \Illuminate\Support\Js::from(old('group_buy_id')) !!};
+    const restoredGroupName = {!! \Illuminate\Support\Js::from(old('group_name', '')) !!};
+
+    const serverAvailableTshirtSizes = {!! \Illuminate\Support\Js::from(session('tshirt_available_sizes', [])) !!};
+    const unavailableTshirtIndices = {!! \Illuminate\Support\Js::from(session('tshirt_unavailable_indices', [])) !!};
+
+    let restoredPromoIds = {};
+
     /* ---------------------------------------------------------
        GROUP BUY
        The selected deal sets the minimum ticket count. Customers
@@ -2749,6 +2759,13 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         selects.forEach(select => {
+
+            // Keep the server-verified alternatives for attendees
+            // whose original size was unavailable.
+            if (select.dataset.serverAvailable === '1') {
+                return;
+            }
+
             Array.from(select.options).forEach(option => {
                 if (!option.value) return;
 
@@ -2907,6 +2924,18 @@ document.addEventListener('DOMContentLoaded', function () {
                     }
                 }
 
+                // Keep the previously submitted NRC/passport if the
+                // customer did not change the visible NRC fields.
+                if (!combinedValue) {
+                    const previousNrc = card.querySelector(
+                        `input[name="attendees[${index}][nrc_passport]"]`
+                    );
+
+                    if (previousNrc) {
+                        combinedValue = previousNrc.value;
+                    }
+                }
+
                 let hiddenNrcInput = card.querySelector(`input[name="attendees[${index}][nrc_passport]"]`);
                 if (!hiddenNrcInput) {
                     hiddenNrcInput = document.createElement('input');
@@ -2925,7 +2954,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         card.appendChild(hiddenPromoId);
                     }
                     hiddenPromoId.value = appliedPromos[index].promo_code_id;
-                } else if (hiddenPromoId) {
+                } else if (hiddenPromoId && !restoredPromoIds[index]) {
                     hiddenPromoId.remove();
                 }
             });
@@ -2956,6 +2985,9 @@ document.addEventListener('DOMContentLoaded', function () {
         const promoInput = document.getElementById(`promo_code_${index}`);
         const msgBox = document.getElementById(`promo_msg_${index}`);
         const btn = document.querySelector(`.btn-apply-attendee-promo[data-index="${index}"]`);
+
+        delete restoredPromoIds[index];
+
         const catIdInput = document.querySelector(`input[name="attendees[${index}][ticket_category_id]"]`);
 
         const code = promoInput.value.trim().toUpperCase();
@@ -3145,7 +3177,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 hiddenPromoId.value = promo.promo_code_id;
             } else {
                 let hiddenPromoId = card.querySelector(`input[name="attendees[${index}][promo_code_id]"]`);
-                if (hiddenPromoId) hiddenPromoId.remove();
+
+                if (hiddenPromoId && !restoredPromoIds[index]) {
+                    hiddenPromoId.remove();
+                }
             }
 
             if (groupQualifies) {
@@ -3625,8 +3660,183 @@ document.addEventListener('DOMContentLoaded', function () {
         updateTshirtSizeAvailability();
     }
 
-    if (groupBuyPanel) groupBuyPanel.hidden = true;
-    updateButtonStates();
+    function restorePreviousRegistration() {
+        if (!Array.isArray(restoredAttendees) || restoredAttendees.length === 0) {
+            return;
+        }
+
+        const attendees = Object.keys(restoredAttendees)
+            .sort((a, b) => Number(a) - Number(b))
+            .map(key => restoredAttendees[key]);
+
+        // Restore ticket quantities from the original attendee selections.
+        const quantities = {};
+
+        attendees.forEach(attendee => {
+            const categoryId = String(attendee.ticket_category_id);
+            quantities[categoryId] = (quantities[categoryId] || 0) + 1;
+        });
+
+        qtyInputs.forEach(input => {
+            input.value = quantities[String(input.getAttribute('data-id'))] || 0;
+        });
+
+        // Restore Group Buy selection without resetting ticket quantities.
+        const restoredDeal = groupBuyDeals.find(deal =>
+            String(deal.id) === String(restoredGroupBuyId)
+        );
+
+        registrationMode = restoredDeal ? 'group' : 'individual';
+        activeDeal = restoredDeal || null;
+
+        registrationModeButtons.forEach(button => {
+            const selected = button.getAttribute('data-mode') === registrationMode;
+            button.classList.toggle('is-active', selected);
+            button.setAttribute('aria-pressed', selected ? 'true' : 'false');
+        });
+
+        if (groupBuyPanel) {
+            groupBuyPanel.hidden = !restoredDeal;
+        }
+
+        if (groupBuyInput) {
+            groupBuyInput.value = restoredDeal ? restoredDeal.id : '';
+            groupBuyInput.disabled = !restoredDeal;
+        }
+
+        if (groupNameField && groupNameInput) {
+            groupNameField.style.display = restoredDeal ? 'block' : 'none';
+            groupNameInput.disabled = !restoredDeal;
+            groupNameInput.required = !!restoredDeal;
+            groupNameInput.value = restoredDeal ? (restoredGroupName || '') : '';
+        }
+
+        // Generate the participant forms using the restored quantities.
+        renderForms();
+
+        const cards = Array.from(container.querySelectorAll('.attendee-card'));
+
+        attendees.forEach((attendee, index) => {
+            const card = cards[index];
+            if (!card) return;
+
+            // Restore all attendee fields that were carried through the waiver.
+            Object.entries(attendee).forEach(([field, value]) => {
+                if (field === 'ticket_category_id') return;
+
+                const fieldName = `attendees[${index}][${field}]`;
+
+                let element = Array.from(card.querySelectorAll('[name]'))
+                    .find(input => input.name === fieldName);
+
+                // These values are hidden fields rather than visible form controls.
+                if (!element && ['nrc_passport', 'promo_code_id'].includes(field)) {
+                    element = document.createElement('input');
+                    element.type = 'hidden';
+                    element.name = fieldName;
+                    card.appendChild(element);
+                }
+
+                if (element) {
+                    element.value = value ?? '';
+                }
+            });
+
+            if (attendee.promo_code_id) {
+                restoredPromoIds[index] = true;
+            }
+
+            // Restore nationality-dependent controls.
+            const nationality = card.querySelector('.nationality-select');
+
+            if (nationality) {
+                toggleNationality(index, nationality.value);
+
+                if (nationality.value === 'Foreigner') {
+                    const passportInput = card.querySelector(
+                        `[name="attendees[${index}][passport_number]"]`
+                    );
+
+                    if (passportInput && attendee.nrc_passport) {
+                        passportInput.value = attendee.nrc_passport;
+                    }
+                }
+            }
+
+            const medicalSelect = card.querySelector('.medical-select');
+            if (medicalSelect) {
+                toggleMedical(index, medicalSelect.value);
+            }
+
+            const itraSelect = card.querySelector('.itra-select');
+            if (itraSelect) {
+                toggleITRA(index, itraSelect.value);
+            }
+
+            // If this attendee's selected size is full, show only the
+            // alternative sizes returned by the reservation service.
+            const isUnavailable = unavailableTshirtIndices
+                .map(String)
+                .includes(String(index));
+
+            const tshirtSelect = card.querySelector('.attendee-tshirt-size');
+
+            if (isUnavailable && tshirtSelect) {
+                const previousSize = attendee.tshirt_size || '';
+                const availableSizes =
+                    serverAvailableTshirtSizes[index] || [];
+
+                tshirtSelect.innerHTML = '';
+
+                const placeholder = document.createElement('option');
+                placeholder.value = '';
+                placeholder.textContent = previousSize
+                    ? `Previous size (${previousSize}) is Full — choose another`
+                    : 'Please select a T-shirt size';
+
+                tshirtSelect.appendChild(placeholder);
+
+                availableSizes.forEach(size => {
+                    const option = document.createElement('option');
+                    option.value = size;
+                    option.textContent = size;
+                    tshirtSelect.appendChild(option);
+                });
+
+                tshirtSelect.value = '';
+                tshirtSelect.dataset.serverAvailable = '1';
+                tshirtSelect.classList.add('is-invalid');
+
+                const message = document.createElement('small');
+                message.className = 'text-danger d-block mt-1 tshirt-reservation-error';
+                message.textContent = availableSizes.length
+                    ? 'Your previous selection is full. Please choose another size.'
+                    : 'Your previous selection is full. No alternative sizes are currently available.';
+
+                tshirtSelect.insertAdjacentElement('afterend', message);
+            }
+        });
+
+        // Refresh the totals and availability after restoring the fields.
+        calculateTotals();
+        updateTshirtSizeAvailability();
+        updateButtonStates();
+
+        if (checkoutSection) {
+            checkoutSection.style.display = 'block';
+            checkoutSection.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start'
+            });
+        }
+    }
+
+    if (restoredAttendees && Object.keys(restoredAttendees).length > 0) {
+        restorePreviousRegistration();
+    } else {
+        if (groupBuyPanel) groupBuyPanel.hidden = true;
+        updateButtonStates();
+    }
 });
 </script>
 

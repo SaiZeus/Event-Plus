@@ -4,28 +4,26 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\TicketCategory;
 use App\Jobs\SendTicketEmailJob;
 use App\Services\OrderTshirtFulfillmentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
-use Exception;
+use Throwable;
 
 class MmqrCallbackController extends Controller
 {
     /**
-     * CB Bank MMQR Callback Handler
-     * URL: https://eventplus.com.mm/api/payment/mmqr/callback
+     * CB Bank MMQR Callback Handler.
      */
     public function handleCallback(Request $request)
     {
-        Log::info('MMQR Callback Received', $request->all());
-
         $referenceNo = $request->input('referenceNo');
         $transStatusCode = $request->input('transStatusCode');
         $qrReferenceNo = $request->input('qrReferenceNo');
 
-        if (! $referenceNo) {
+        if (!$referenceNo) {
             return response()->json([
                 'qrReferenceNo' => $qrReferenceNo,
                 'returnCode' => '0014',
@@ -40,13 +38,11 @@ class MmqrCallbackController extends Controller
                 $transStatusCode,
                 $qrReferenceNo
             ) {
-                // Lock the order to prevent concurrent callback processing.
-                $order = Order::with('attendees.ticketCategory.event')
-                    ->where('order_number', $referenceNo)
+                $order = Order::where('order_number', $referenceNo)
                     ->lockForUpdate()
                     ->first();
 
-                if (! $order) {
+                if (!$order) {
                     return response()->json([
                         'qrReferenceNo' => $qrReferenceNo,
                         'returnCode' => '0006',
@@ -54,9 +50,10 @@ class MmqrCallbackController extends Controller
                     ], 404);
                 }
 
-                // Do not process an order that has already been paid.
                 $currentStatus = strtolower((string) $order->payment_status);
 
+                // Idempotency: repeated successful callbacks must not
+                // confirm reservations or generate tickets a second time.
                 if (in_array($currentStatus, ['paid', 'approved', 'completed'], true)) {
                     return response()->json([
                         'qrReferenceNo' => $qrReferenceNo,
@@ -65,74 +62,158 @@ class MmqrCallbackController extends Controller
                     ]);
                 }
 
-                if ($transStatusCode === 'SUCCESS') {
-
-                    // Check ticket capacity before confirming payment.
-                    foreach ($order->attendees as $attendee) {
-                        $category = $attendee->ticketCategory;
-
-                        if ($category && $category->capacity !== null) {
-                            if (($category->tickets_sold + 1) > $category->capacity) {
-
-                                $order->update([
-                                    'payment_status' => 'refund_required',
-                                ]);
-
-                                Log::warning(
-                                    "MMQR Overbook Detected for Order {$referenceNo}. Flagged for refund."
-                                );
-
-                                return response()->json([
-                                    'qrReferenceNo' => $qrReferenceNo,
-                                    'returnCode' => '0007',
-                                    'message' => 'Ticket capacity exceeded. Order flagged for refund.',
-                                ]);
-                            }
-                        }
-                    }
-
-                    /*
-                     * Allocate T-shirt stock before marking the order paid.
-                     *
-                     * If the originally selected size is unavailable,
-                     * only the affected attendee receives needs_selection.
-                     * The payment itself is not rejected.
-                     */
-                    app(OrderTshirtFulfillmentService::class)
-                        ->fulfill($order);
-
-                    // Updating payment status triggers the Order model observer.
-                    // It generates ticket codes/bibs and increments tickets_sold.
-                    $order->update([
-                        'payment_status' => 'paid',
-                        'payment_method' => 'MMQR',
+                // Only process a successful bank transaction here.
+                // Other callback statuses are not enough to safely release stock.
+                if ($transStatusCode !== 'SUCCESS') {
+                    Log::warning('MMQR non-success callback received', [
+                        'order_number' => $referenceNo,
+                        'status' => $transStatusCode,
+                        'qr_reference_no' => $qrReferenceNo,
                     ]);
-
-                    // Dispatch ticket emails without blocking the callback response.
-                    foreach ($order->attendees as $attendee) {
-                        SendTicketEmailJob::dispatch($attendee);
-                    }
 
                     return response()->json([
                         'qrReferenceNo' => $qrReferenceNo,
-                        'returnCode' => '0000',
-                        'message' => 'The transaction is succeeded',
+                        'returnCode' => '0007',
+                        'message' => 'Transaction is not successful. Order remains under verification.',
                     ]);
                 }
 
-                // Payment status is not SUCCESS.
-                $order->update([
-                    'payment_status' => 'failed',
+                // Verify the bank QR reference against the QR generated for this order.
+                if (
+                    empty($order->qr_reference_no) ||
+                    empty($qrReferenceNo) ||
+                    !hash_equals(
+                        (string) $order->qr_reference_no,
+                        (string) $qrReferenceNo
+                    )
+                ) {
+                    Log::warning('MMQR QR reference mismatch', [
+                        'order_number' => $referenceNo,
+                        'received_qr_reference' => $qrReferenceNo,
+                    ]);
+
+                    return response()->json([
+                        'qrReferenceNo' => $qrReferenceNo,
+                        'returnCode' => '0007',
+                        'message' => 'QR reference mismatch. Transaction requires verification.',
+                    ]);
+                }
+
+                // Verify currency and amount.
+                $currency = (string) $request->input('transCurrency');
+                $amount = $request->input('transAmount');
+
+                if (
+                    $currency !== '104' ||
+                    !is_numeric($amount) ||
+                    bccomp(
+                        (string) $amount,
+                        (string) $order->total_amount,
+                        2
+                    ) !== 0
+                ) {
+                    Log::warning('MMQR payment amount or currency mismatch', [
+                        'order_number' => $referenceNo,
+                        'received_currency' => $currency,
+                        'received_amount' => $amount,
+                        'expected_amount' => $order->total_amount,
+                    ]);
+
+                    return response()->json([
+                        'qrReferenceNo' => $qrReferenceNo,
+                        'returnCode' => '0007',
+                        'message' => 'Payment amount or currency mismatch. Transaction requires verification.',
+                    ]);
+                }
+
+                // Load attendees after locking the order.
+                $order->load('attendees');
+
+                // Lock ticket categories in a consistent order and check
+                // aggregate quantities, not one attendee at a time.
+                $categoryQuantities = $order->attendees
+                    ->whereNotNull('ticket_category_id')
+                    ->groupBy('ticket_category_id')
+                    ->map(fn ($attendees) => $attendees->count());
+
+                $categories = TicketCategory::whereIn(
+                    'id',
+                    $categoryQuantities->keys()
+                )
+                    ->orderBy('id')
+                    ->lockForUpdate()
+                    ->get()
+                    ->keyBy('id');
+
+                foreach ($categoryQuantities as $categoryId => $quantity) {
+                    $category = $categories->get($categoryId);
+
+                    if (!$category) {
+                        Log::warning('MMQR ticket category missing', [
+                            'order_number' => $referenceNo,
+                            'category_id' => $categoryId,
+                        ]);
+
+                        return response()->json([
+                            'qrReferenceNo' => $qrReferenceNo,
+                            'returnCode' => '0007',
+                            'message' => 'Ticket category requires manual verification.',
+                        ]);
+                    }
+
+                    if (
+                        $category->capacity !== null &&
+                        ($category->tickets_sold + $quantity) > $category->capacity
+                    ) {
+                        Log::critical('MMQR ticket capacity exceeded', [
+                            'order_number' => $referenceNo,
+                            'category_id' => $categoryId,
+                        ]);
+
+                        return response()->json([
+                            'qrReferenceNo' => $qrReferenceNo,
+                            'returnCode' => '0007',
+                            'message' => 'Ticket capacity exceeded. Transaction requires manual reconciliation.',
+                        ]);
+                    }
+                }
+
+                // Confirm the T-shirt reservations made during checkout.
+                // This must succeed before the order can become paid.
+                $reservationResult = app(OrderTshirtFulfillmentService::class)
+                    ->confirmReservations($order);
+
+                // Mark paid only after reservation confirmation succeeds.
+                $order->payment_status = 'paid';
+                $order->payment_method = 'MMQR';
+                $order->paid_at = now();
+
+                if ($request->filled('transactionId')) {
+                    $order->bank_transaction_id = $request->input('transactionId');
+                }
+
+                $order->save();
+
+                // Queue emails only after the database transaction commits.
+                foreach ($order->attendees as $attendee) {
+                    SendTicketEmailJob::dispatch($attendee)->afterCommit();
+                }
+
+                Log::info('MMQR payment successfully processed', [
+                    'order_number' => $referenceNo,
+                    'qr_reference_no' => $qrReferenceNo,
+                    'transaction_id' => $order->bank_transaction_id,
                 ]);
 
                 return response()->json([
                     'qrReferenceNo' => $qrReferenceNo,
-                    'returnCode' => '0007',
-                    'message' => 'Transaction failed',
+                    'returnCode' => '0000',
+                    'message' => 'The transaction is succeeded',
                 ]);
             });
-        } catch (Exception $e) {
-            Log::error('MMQR Callback Transaction Exception', [
+        } catch (Throwable $e) {
+            Log::error('MMQR callback processing failed', [
+                'order_number' => $referenceNo,
                 'error' => $e->getMessage(),
             ]);
 

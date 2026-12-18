@@ -264,84 +264,154 @@ if ($groupBuy) {
 
 $totalAmount = round(max(0, $totalAfterDiscounts), 2);
 
+       
         /*
-         * Create order with Group Buy snapshots.
+         * Create order, attendees, and reserve T-shirt stock atomically.
          */
-        $order = Order::create([
-            'event_id'       => $request->event_id,
-            'order_number'   => 'ORD-' . strtoupper(Str::random(8)),
-            'total_amount'   => $totalAmount,
+        DB::beginTransaction();
 
-            'group_buy_id'       => $groupBuy?->id,
-            'group_buy_name'     => $groupBuy?->name,
-            'group_name'         => $groupBuy
-                ? trim($request->group_name)
-                : null,
-            'group_buy_quantity' => $groupBuy
-                ? count($request->attendees)
-                : null,
-            'group_buy_discount' => $groupBuyDiscount,
+        try {
+            $order = Order::create([
+                'event_id'       => $request->event_id,
+                'order_number'   => 'ORD-' . strtoupper(Str::random(8)),
+                'total_amount'   => $totalAmount,
 
-            'payment_method' => 'MMQR',
-            'payment_status' => 'pending',
-        ]);
-
-        /*
-         * Create attendee records.
-         */
-        foreach ($request->attendees as $attendeeData) {
-            $user = User::firstOrCreate(
-                ['email' => $attendeeData['email']],
-                [
-                    'name'     => $attendeeData['full_name'],
-                    'password' => bcrypt(Str::random(16)),
-                ]
-            );
-
-            $userCode = 'EP-' . str_pad(
-                $user->id,
-                4,
-                '0',
-                STR_PAD_LEFT
-            );
-
-            Attendee::create([
-                'order_id'              => $order->id,
-                'ticket_category_id'    => $attendeeData['ticket_category_id'],
-                'promo_code_id'         => $attendeeData['promo_code_id'] ?? null,
-                'full_name'             => $attendeeData['full_name'],
-                'father_name'           => $attendeeData['father_name'] ?? null,
-                'email'                 => $attendeeData['email'],
-                'phone'                 => $attendeeData['phone'],
-                'viber'                 => $attendeeData['viber'] ?? null,
-                'emergency_contact'     => $attendeeData['emergency_contact'] ?? null,
-                'nrc_passport'          => $attendeeData['nrc_passport'],
-                'nationality'           => $attendeeData['nationality'],
-                'country'               => $attendeeData['country'] ?? null,
-                'gender'                => $attendeeData['gender'] ?? null,
-                'date_of_birth'         => ! empty($attendeeData['date_of_birth'])
-                    ? $attendeeData['date_of_birth']
+                'group_buy_id'       => $groupBuy?->id,
+                'group_buy_name'     => $groupBuy?->name,
+                'group_name'         => $groupBuy
+                    ? trim($request->group_name)
                     : null,
-                'bib_name'              => null,
-                'tshirt_size'           => $attendeeData['tshirt_size'] ?? null,
-                'blood_type'            => $attendeeData['blood_type'] ?? null,
-                'has_medical_condition' => ! empty($attendeeData['has_medical_condition'])
-                    ? $attendeeData['has_medical_condition']
-                    : 'no',
-                'medical_details'       => $attendeeData['medical_details'] ?? null,
-                'itra'                  => ! empty($attendeeData['itra'])
-                    ? $attendeeData['itra']
-                    : 'no',
-                'itra_details'          => $attendeeData['itra_details'] ?? null,
-                'address'               => $attendeeData['address'] ?? null,
-                'experience'            => $attendeeData['experience'] ?? null,
-                'ticket_uuid'           => (string) Str::uuid(),
-                'ticket_code'           => null,
-                'user_code'             => $userCode,
+                'group_buy_quantity' => $groupBuy
+                    ? count($request->attendees)
+                    : null,
+                'group_buy_discount' => $groupBuyDiscount,
+
+                'payment_method' => 'MMQR',
+                'payment_status' => 'pending',
             ]);
+
+            /*
+             * Create attendee records.
+             */
+            $createdAttendees = [];
+
+            foreach ($request->attendees as $index => $attendeeData) {
+                $user = User::firstOrCreate(
+                    ['email' => $attendeeData['email']],
+                    [
+                        'name'     => $attendeeData['full_name'],
+                        'password' => bcrypt(Str::random(16)),
+                    ]
+                );
+
+                $userCode = 'EP-' . str_pad(
+                    $user->id,
+                    4,
+                    '0',
+                    STR_PAD_LEFT
+                );
+
+                $createdAttendees[$index] = Attendee::create([
+                    'order_id'              => $order->id,
+                    'ticket_category_id'    => $attendeeData['ticket_category_id'],
+                    'promo_code_id'         => $attendeeData['promo_code_id'] ?? null,
+                    'full_name'             => $attendeeData['full_name'],
+                    'father_name'           => $attendeeData['father_name'] ?? null,
+                    'email'                 => $attendeeData['email'],
+                    'phone'                 => $attendeeData['phone'],
+                    'viber'                 => $attendeeData['viber'] ?? null,
+                    'emergency_contact'     => $attendeeData['emergency_contact'] ?? null,
+                    'nrc_passport'          => $attendeeData['nrc_passport'],
+                    'nationality'           => $attendeeData['nationality'],
+                    'country'               => $attendeeData['country'] ?? null,
+                    'gender'                => $attendeeData['gender'] ?? null,
+                    'date_of_birth'         => ! empty($attendeeData['date_of_birth'])
+                        ? $attendeeData['date_of_birth']
+                        : null,
+                    'bib_name'              => null,
+                    'tshirt_size'           => $attendeeData['tshirt_size'] ?? null,
+                    'blood_type'            => $attendeeData['blood_type'] ?? null,
+                    'has_medical_condition' => ! empty($attendeeData['has_medical_condition'])
+                        ? $attendeeData['has_medical_condition']
+                        : 'no',
+                    'medical_details'       => $attendeeData['medical_details'] ?? null,
+                    'itra'                  => ! empty($attendeeData['itra'])
+                        ? $attendeeData['itra']
+                        : 'no',
+                    'itra_details'          => $attendeeData['itra_details'] ?? null,
+                    'address'               => $attendeeData['address'] ?? null,
+                    'experience'             => $attendeeData['experience'] ?? null,
+                    'ticket_uuid'           => (string) Str::uuid(),
+                    'ticket_code'           => null,
+                    'user_code'             => $userCode,
+                ]);
+            }
+
+            /*
+ * Reserve all selected T-shirt sizes for 4 minutes.
+ * The extra minute is a backend grace period.
+ */
+$reservationResult = app(OrderTshirtFulfillmentService::class)
+    ->reserve($order, now()->addMinutes(4));
+            /*
+             * If any size is unavailable, roll back the entire checkout.
+             */
+            if (! $reservationResult['success']) {
+                $availableSizesByIndex = [];
+                $errors = [];
+
+                foreach ($reservationResult['unavailable'] ?? [] as $unavailable) {
+                    $attendeeId = $unavailable['attendee_id'];
+
+                    foreach ($createdAttendees as $index => $createdAttendee) {
+                        if ((int) $createdAttendee->id === (int) $attendeeId) {
+                            $availableSizesByIndex[$index] =
+                                $unavailable['available_sizes'] ?? [];
+
+                            $errors["attendees.{$index}.tshirt_size"] =
+                                ($unavailable['reason'] ?? '') === 'invalid_size'
+                                    ? 'Please select a valid T-shirt size.'
+                                    : 'Your selected T-shirt size is full. Please choose another size.';
+
+                            break;
+                        }
+                    }
+                }
+
+                if (empty($errors)) {
+                    $errors['tshirt'] = 'We could not secure your T-shirt reservations. Please review your details and try again.';
+                }
+
+                $unavailableIndices = array_keys($availableSizesByIndex);
+
+                DB::rollBack();
+
+                $event = Event::findOrFail($request->input('event_id'));
+
+                return redirect()
+                    ->route('events.show', ['event' => $event])
+                    ->withInput($request->all())
+                    ->withErrors($errors)
+                    ->with('tshirt_available_sizes', $availableSizesByIndex)
+                    ->with('tshirt_unavailable_indices', $unavailableIndices);
+            }
+
+            DB::commit();
+
+            return redirect()->route('checkout.payment', $order);
+
+        } catch (\Throwable $e) {
+            if (DB::transactionLevel() > 0) {
+                DB::rollBack();
+            }
+
+            Log::error('Checkout creation or T-shirt reservation failed', [
+                'error' => $e->getMessage(),
+            ]);
+
+            throw $e;
         }
 
-        return redirect()->route('checkout.payment', $order);
     }
 
     /**
@@ -400,232 +470,453 @@ $totalAmount = round(max(0, $totalAfterDiscounts), 2);
         $config = config("mmqr.{$env}");
 
         try {
-            $tokenResponse = Http::post("{$config['base_url']}/auth/token", [
-                'userId'   => $config['user_id'],
-                'password' => $config['password'],
-            ]);
+            if (
+                !is_array($config)
+                || empty($config['base_url'])
+                || empty($config['user_id'])
+                || empty($config['password'])
+                || empty($config['source_id'])
+                || empty($config['mid'])
+                || empty($config['tid'])
+            ) {
+                Log::error('MMQR configuration is incomplete.');
 
-            if (! $tokenResponse->successful() || empty($tokenResponse['token'])) {
+                return null;
+            }
+
+            // Get CB Bank authentication token.
+            $tokenResponse = Http::timeout(20)->post(
+                "{$config['base_url']}/auth/token",
+                [
+                    'userId' => $config['user_id'],
+                    'password' => $config['password'],
+                ]
+            );
+
+            if (
+                !$tokenResponse->successful()
+                || empty($tokenResponse['token'])
+            ) {
                 Log::error('MMQR Auth Token Failed', [
                     'response' => $tokenResponse->json(),
+                    'order_number' => $orderNumber,
                 ]);
-
-                try {
-                    Mail::raw(
-                        "MMQR Auth Token Failed for Order: {$orderNumber}. Response: "
-                        . json_encode($tokenResponse->json()),
-                        function ($message) use ($orderNumber) {
-                            $message->to('eventplusticketing@gmail.com')
-                                ->subject('❌ Payment Token Error - Order ' . $orderNumber);
-                        }
-                    );
-                } catch (\Exception $mailEx) {
-                    Log::error(
-                        'Failed to send admin error email: '
-                        . $mailEx->getMessage()
-                    );
-                }
 
                 return null;
             }
 
             $token = $tokenResponse['token'];
 
-            $qrResponse = Http::post("{$config['base_url']}/dynamicqr", [
-                'token'                => $token,
-                'sourceId'             => $config['source_id'],
-                'transCurrency'        => '104',
-                'transAmount'          => (float) $amount,
-                'purposeOfTransaction' => 'Marathon Ticket',
-                'referenceNo'          => $orderNumber,
-                'merchantId'           => $config['mid'],
-                'terminalId'           => $config['tid'],
-            ]);
+            // Generate the dynamic QR only once for this order.
+            $qrResponse = Http::timeout(20)->post(
+                "{$config['base_url']}/dynamicqr",
+                [
+                    'token'                => $token,
+                    'sourceId'             => $config['source_id'],
+                    'transCurrency'        => '104',
+                    'transAmount'          => (float) $amount,
+                    'purposeOfTransaction' => 'Marathon Ticket',
+                    'referenceNo'          => $orderNumber,
+                    'merchantId'           => $config['mid'],
+                    'terminalId'           => $config['tid'],
+                ]
+            );
 
             if (
                 $qrResponse->successful()
                 && ($qrResponse['returnCode'] ?? null) === '0000'
+                && !empty($qrResponse['qrCodeInfo'])
+                && !empty($qrResponse['qrReferenceNo'])
             ) {
                 return [
-                    'qr_code_info'    => $qrResponse['qrCodeInfo'],
+                    'qr_code_info' => $qrResponse['qrCodeInfo'],
                     'qr_reference_no' => $qrResponse['qrReferenceNo'],
-                    'expired_at'      => $qrResponse['qrExpiredDateTime'] ?? null,
+                    'expired_at' => $qrResponse['qrExpiredDateTime'] ?? null,
                 ];
             }
 
             Log::error('MMQR Dynamic QR Generation Failed', [
                 'response' => $qrResponse->json(),
+                'order_number' => $orderNumber,
             ]);
 
-            try {
-                Mail::raw(
-                    "MMQR QR Generation Failed for Order: {$orderNumber}. Response: "
-                    . json_encode($qrResponse->json()),
-                    function ($message) use ($orderNumber) {
-                        $message->to('eventplusticketing@gmail.com')
-                            ->subject('❌ QR Generation Error - Order ' . $orderNumber);
-                    }
-                );
-            } catch (\Exception $mailEx) {
-                Log::error(
-                    'Failed to send admin error email: '
-                    . $mailEx->getMessage()
-                );
-            }
-
             return null;
-        } catch (Exception $e) {
+
+        } catch (\Throwable $e) {
             Log::error('MMQR Exception Encountered', [
+                'order_number' => $orderNumber,
                 'error' => $e->getMessage(),
             ]);
 
-            try {
-                Mail::raw(
-                    "MMQR Exception Encountered for Order: {$orderNumber}. Error: "
-                    . $e->getMessage(),
-                    function ($message) use ($orderNumber) {
-                        $message->to('eventplusticketing@gmail.com')
-                            ->subject('❌ Payment Gateway Exception - Order ' . $orderNumber);
-                    }
-                );
-            } catch (\Exception $mailEx) {
-                Log::error(
-                    'Failed to send admin error email: '
-                    . $mailEx->getMessage()
-                );
-            }
-
             return null;
         }
     }
 
-    public function showPayment(Order $order)
-    {
-        if ($order->payment_status === 'paid') {
-            return redirect()->route('checkout.success', $order);
-        }
-
-        if (
-            $order->payment_status === 'pending'
-            && $order->created_at->lt(now()->subMinutes(3))
-        ) {
-            try {
-                $orderInfoText = "Order Number: {$order->order_number}\n"
-                    . "Total Amount: {$order->total_amount}\n"
-                    . "Status: Expired (Pending > 3 mins)";
-
-                Mail::raw(
-                    "Payment session expired for order:\n\n{$orderInfoText}",
-                    function ($message) use ($order) {
-                        $message->to('eventplusticketing@gmail.com')
-                            ->subject(
-                                '⚠️ Payment Session Expired - Order '
-                                . $order->order_number
-                            );
-                    }
-                );
-            } catch (\Exception $mailEx) {
-                Log::error(
-                    'Failed to send session expiration email to admin: '
-                    . $mailEx->getMessage()
-                );
-            }
-
-            $order->attendees()->delete();
-            $order->delete();
-
-            return redirect()->route('home')->with(
-                'error',
-                'Your payment session has expired after 3 minutes. Please register again.'
-            );
-        }
-
-        $order->load('attendees.ticketCategory');
-
-        $mmqrData = $this->generateMmqrCode(
-            $order->order_number,
-            $order->total_amount
-        );
-
-        return view('checkout.payment', compact('order', 'mmqrData'));
-    }
-
-    public function completePayment(Request $request, Order $order)
+    
+public function showPayment(Order $order)
 {
+    $paymentError = null;
+    $isExpired = false;
+
     try {
-        // Lock the order and process payment only once.
-        DB::transaction(function () use ($order) {
-            $lockedOrder = Order::where('id', $order->id)
-                ->lockForUpdate()
-                ->firstOrFail();
+        /*
+         * Prevent simultaneous requests from generating duplicate QR codes.
+         * The lock is held outside the database transaction.
+         */
+        $paymentData = \Illuminate\Support\Facades\Cache::lock(
+            'mmqr-order-' . $order->id,
+            90
+        )->block(5, function () use ($order) {
 
-            $currentStatus = strtolower(
-                (string) $lockedOrder->payment_status
-            );
+            /*
+             * First inspect the order inside a short transaction.
+             */
+            $state = DB::transaction(function () use ($order) {
 
-            if (in_array($currentStatus, ['paid', 'approved', 'completed'], true)) {
-                return;
+                $lockedOrder = Order::whereKey($order->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $status = strtolower(
+                    (string) $lockedOrder->payment_status
+                );
+
+                if (in_array($status, ['paid', 'approved', 'completed'], true)) {
+                    return ['paid' => true];
+                }
+
+                if ($status !== 'pending') {
+                    return [
+                        'error' => 'This order is no longer awaiting payment.',
+                    ];
+                }
+
+                /*
+                 * Reuse an existing QR. Never generate another
+                 * QR just because the customer refreshed the page.
+                 */
+                if (!empty($lockedOrder->qr_code_info)) {
+
+                    if (!$lockedOrder->payment_expires_at) {
+                        $lockedOrder->payment_expires_at =
+                            $lockedOrder->created_at->copy()->addMinutes(3);
+
+                        $lockedOrder->save();
+                    }
+
+                    if ($lockedOrder->payment_expires_at->isPast()) {
+                        return [
+                            'expired' => true,
+                            'error' => 'Your payment QR has expired. Please contact support if you already made a payment.',
+                        ];
+                    }
+
+                    return [
+                        'mmqrData' => [
+                            'qr_code_info' => $lockedOrder->qr_code_info,
+                            'qr_reference_no' => $lockedOrder->qr_reference_no,
+                            'expired_at' => $lockedOrder->payment_expires_at
+                                ->toIso8601String(),
+                        ],
+                    ];
+                }
+
+                /*
+                 * Check existing T-shirt reservations before requesting
+                 * a QR. Do not generate a QR for an expired reservation.
+                 */
+                $reservations = $lockedOrder->tshirtReservations()->get();
+
+                if ($reservations->isNotEmpty()) {
+                    foreach ($reservations as $reservation) {
+                        if (
+                            $reservation->status !== 'reserved'
+                            || !$reservation->expires_at
+                            || $reservation->expires_at->isPast()
+                        ) {
+                            return [
+                                'expired' => true,
+                                'error' => 'Your T-shirt reservation has expired. Please contact support before trying again.',
+                            ];
+                        }
+                    }
+                }
+
+                return [
+                    'generate' => true,
+                    'order_number' => $lockedOrder->order_number,
+                    'amount' => $lockedOrder->total_amount,
+                ];
+            });
+
+            if (!empty($state['paid'])) {
+                return ['paid' => true];
             }
 
-            // Allocate T-shirt stock before confirming payment.
-            app(OrderTshirtFulfillmentService::class)
-                ->fulfill($lockedOrder);
+            if (empty($state['generate'])) {
+                return $state;
+            }
 
-            // The Order observer generates tickets, BIB numbers,
-            // increments tickets_sold, and updates promo usage.
-            $lockedOrder->update([
-                'payment_status' => 'paid',
-            ]);
+            /*
+             * Contact CB Bank OUTSIDE the database transaction.
+             */
+            $generatedQr = $this->generateMmqrCode(
+                $state['order_number'],
+                $state['amount']
+            );
+
+            if (!$generatedQr) {
+                return [
+                    'error' => 'We could not connect to the payment service or generate your QR code. Please try again shortly.',
+                ];
+            }
+
+            /*
+             * Read the bank's actual expiry.
+             */
+            try {
+                $expiresAt = !empty($generatedQr['expired_at'])
+                    ? \Illuminate\Support\Carbon::parse($generatedQr['expired_at'])
+                    : now()->addMinutes(3);
+            } catch (\Throwable $e) {
+                Log::error('Invalid MMQR expiry timestamp', [
+                    'order_number' => $state['order_number'],
+                ]);
+
+                return [
+                    'error' => 'The payment service returned an invalid QR expiry time. Please contact support.',
+                ];
+            }
+
+            if ($expiresAt->isPast()) {
+                return [
+                    'expired' => true,
+                    'error' => 'The payment service returned an expired QR code. Please try again or contact support.',
+                ];
+            }
+
+            /*
+             * Save the QR against the order.
+             * Lock the order again before saving.
+             */
+            return DB::transaction(function () use (
+                $order,
+                $generatedQr,
+                $expiresAt
+            ) {
+                $lockedOrder = Order::whereKey($order->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $status = strtolower(
+                    (string) $lockedOrder->payment_status
+                );
+
+                if (in_array($status, ['paid', 'approved', 'completed'], true)) {
+                    return ['paid' => true];
+                }
+
+                if ($status !== 'pending') {
+                    return [
+                        'error' => 'The order status changed while generating your QR. Please contact support.',
+                    ];
+                }
+
+                /*
+                 * If another process already saved a QR, reuse it.
+                 */
+                if (!empty($lockedOrder->qr_code_info)) {
+                    return [
+                        'mmqrData' => [
+                            'qr_code_info' => $lockedOrder->qr_code_info,
+                            'qr_reference_no' => $lockedOrder->qr_reference_no,
+                            'expired_at' => $lockedOrder->payment_expires_at
+                                ? $lockedOrder->payment_expires_at->toIso8601String()
+                                : null,
+                        ],
+                    ];
+                }
+
+                $lockedOrder->update([
+                    'qr_code_info' => $generatedQr['qr_code_info'],
+                    'qr_reference_no' => $generatedQr['qr_reference_no'],
+                    'payment_expires_at' => $expiresAt,
+                ]);
+
+                /*
+ * Keep T-shirt reservations for one minute
+ * beyond the actual QR expiry.
+ */
+$reservationExpiresAt = $expiresAt->copy()->addMinute();
+
+$lockedOrder->tshirtReservations()
+    ->where('status', 'reserved')
+    ->update([
+        'expires_at' => $reservationExpiresAt,
+    ]);
+
+                return [
+                    'mmqrData' => [
+                        'qr_code_info' => $generatedQr['qr_code_info'],
+                        'qr_reference_no' => $generatedQr['qr_reference_no'],
+                        'expired_at' => $expiresAt->toIso8601String(),
+                    ],
+                ];
+            });
         });
 
-        $order->refresh();
-        $order->load('attendees');
+    } catch (\Illuminate\Contracts\Cache\LockTimeoutException $e) {
 
-        // Send ticket emails after the payment transaction completes.
-        $attendeeSummary = [];
+        $paymentData = [
+            'error' => 'Your payment request is already being processed. Please wait a moment and refresh the page.',
+        ];
 
-        foreach ($order->attendees as $attendee) {
-            SendTicketEmailJob::dispatch($attendee);
+    } catch (\Throwable $e) {
 
-            $attendeeSummary[] = "Name: {$attendee->full_name} | "
-                . "Email: {$attendee->email} | "
-                . "Ticket Code: {$attendee->ticket_code}";
-        }
-
-        try {
-            $successBody = "SUCCESSFUL PAYMENT CONFIRMATION\n\n"
-                . "Order Number: {$order->order_number}\n"
-                . "Total Amount: {$order->total_amount}\n\n"
-                . "Attendees:\n"
-                . implode("\n", $attendeeSummary);
-
-            Mail::raw($successBody, function ($message) use ($order) {
-                $message->to('eventplusticketing@gmail.com')
-                    ->subject(
-                        'SUCCESS: Payment Completed - Order '
-                        . $order->order_number
-                    );
-            });
-        } catch (\Exception $e) {
-            Log::error(
-                'Failed to send admin success summary email: '
-                . $e->getMessage()
-            );
-        }
-
-        return redirect()->route('checkout.success', $order);
-
-    } catch (\Exception $e) {
-        Log::error('Manual Payment Confirmation Failed', [
+        Log::error('Payment page processing failed', [
             'order_id' => $order->id,
             'error' => $e->getMessage(),
         ]);
 
-        return redirect()
-            ->back()
-            ->with('error', 'Unable to confirm payment. Please try again.');
+        $paymentData = [
+            'error' => 'We could not prepare your payment page. Please try again shortly.',
+        ];
     }
+
+    if (!empty($paymentData['paid'])) {
+        return redirect()->route('checkout.success', $order);
+    }
+
+    $order->refresh();
+
+    $order->load('attendees.ticketCategory');
+
+    $mmqrData = $paymentData['mmqrData'] ?? null;
+
+    $paymentError = $paymentData['error'] ?? null;
+
+    $isExpired = $paymentData['expired'] ?? false;
+
+    return view('checkout.payment', compact(
+        'order',
+        'mmqrData',
+        'paymentError',
+        'isExpired'
+    ));
 }
+
+    public function completePayment(Request $request, Order $order)
+    {
+        // This is a temporary testing shortcut.
+        // Never allow manual payment confirmation in production.
+        if (! app()->environment('local')) {
+            abort(403, 'Manual payment confirmation is disabled.');
+        }
+
+        try {
+            $wasAlreadyPaid = false;
+
+            DB::transaction(function () use ($order, &$wasAlreadyPaid) {
+                $lockedOrder = Order::whereKey($order->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $currentStatus = strtolower(
+                    (string) $lockedOrder->payment_status
+                );
+
+                // Prevent duplicate payment processing.
+                if (in_array(
+                    $currentStatus,
+                    ['paid', 'approved', 'completed'],
+                    true
+                )) {
+                    $wasAlreadyPaid = true;
+                    return;
+                }
+
+                if ($currentStatus !== 'pending') {
+                    throw new \RuntimeException(
+                        'This order is not awaiting payment.'
+                    );
+                }
+
+                // Do not allow the testing shortcut to confirm an expired QR.
+                if (
+                    $lockedOrder->payment_expires_at
+                    && $lockedOrder->payment_expires_at->isPast()
+                ) {
+                    throw new \RuntimeException(
+                        'The payment QR has expired.'
+                    );
+                }
+
+                // Confirm previously reserved T-shirt stock.
+                app(OrderTshirtFulfillmentService::class)
+                    ->confirmReservations($lockedOrder);
+
+                // The Order observer handles ticket codes, BIB numbers,
+                // ticket sales counts, and promo usage.
+                $lockedOrder->update([
+                    'payment_status' => 'paid',
+                    'paid_at' => now(),
+                ]);
+            });
+
+            $order->refresh();
+            $order->load('attendees');
+
+            // Send emails only after a new successful transition to paid.
+            if (! $wasAlreadyPaid) {
+                foreach ($order->attendees as $attendee) {
+                    SendTicketEmailJob::dispatch($attendee);
+                }
+
+                try {
+                    $attendeeSummary = [];
+
+                    foreach ($order->attendees as $attendee) {
+                        $attendeeSummary[] =
+                            "Name: {$attendee->full_name} | "
+                            . "Email: {$attendee->email} | "
+                            . "Ticket Code: {$attendee->ticket_code}";
+                    }
+
+                    $successBody =
+                        "LOCAL TEST PAYMENT CONFIRMATION\n\n"
+                        . "Order Number: {$order->order_number}\n"
+                        . "Total Amount: {$order->total_amount}\n\n"
+                        . "Attendees:\n"
+                        . implode("\n", $attendeeSummary);
+
+                    Mail::raw($successBody, function ($message) use ($order) {
+                        $message->to('eventplusticketing@gmail.com')
+                            ->subject(
+                                'LOCAL TEST: Payment Completed - Order '
+                                . $order->order_number
+                            );
+                    });
+                } catch (\Throwable $e) {
+                    Log::error('Test payment summary email failed', [
+                        'order_id' => $order->id,
+                        'error' => $e->getMessage(),
+                    ]);
+                }
+            }
+
+            return redirect()->route('checkout.success', $order);
+
+        } catch (\Throwable $e) {
+            Log::error('Manual Payment Confirmation Failed', [
+                'order_id' => $order->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return redirect()
+                ->back()
+                ->with('error', $e->getMessage());
+        }
+    }
 
 public function replaceTshirtSize(
     Request $request,
@@ -730,9 +1021,19 @@ public function replaceTshirtSize(
 }
 
     public function success(Order $order)
-    {
-        $order->load('attendees');
-
-        return view('checkout.success', compact('order'));
+{
+    // Only paid orders can access the success/receipt page.
+    if ($order->payment_status !== 'paid') {
+        return redirect()
+            ->route('checkout.payment', $order)
+            ->with('error', 'Your payment has not been confirmed yet.');
     }
+
+    $order->load([
+        'attendees.ticketCategory.event',
+        'tshirtReservations',
+    ]);
+
+    return view('checkout.success', compact('order'));
+}
 }

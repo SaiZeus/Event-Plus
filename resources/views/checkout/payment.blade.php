@@ -14,9 +14,26 @@
 @php
     $amount = number_format($order->total_amount, 2);
 
-    $qrPayload = !empty($mmqrData['qr_code_info'])
-        ? $mmqrData['qr_code_info']
-        : 'MMQR_ORDER_' . $order->order_number;
+    // Defaults so the view never fails if the controller doesn't pass these.
+    $paymentError = $paymentError ?? null;
+
+    $qrPayload = ($mmqrData['qr_code_info'] ?? null) ?: $order->qr_code_info;
+
+    $expiresAtMs = $order->payment_expires_at
+        ? $order->payment_expires_at->getTimestamp() * 1000
+        : null;
+
+    $isPaid = in_array(
+        strtolower((string) $order->payment_status),
+        ['paid', 'approved', 'completed'],
+        true
+    );
+
+    $isExpired = (bool) ($isExpired ?? false)
+        || (
+            $order->payment_expires_at
+            && $order->payment_expires_at->isPast()
+        );
 @endphp
 
 <div class="pay">
@@ -93,13 +110,23 @@
 
                             <div class="pay-qr">
 
-                                <img
-                                    id="imgQR"
-                                    src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data={{ urlencode($qrPayload) }}"
-                                    alt="MMQR code for order {{ $order->order_number }}"
-                                >
+                                @if($qrPayload && !$isExpired && !$paymentError)
+                                    <img
+                                        id="imgQR"
+                                        src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data={{ urlencode($qrPayload) }}"
+                                        alt="MMQR code for order {{ $order->order_number }}"
+                                    >
+                                @elseif($isExpired)
+                                    <p style="padding: 2rem; color: #be185d;">
+                                        This payment QR has expired.
+                                    </p>
+                                @else
+                                    <p style="padding: 2rem; color: #be185d;">
+                                        {{ $paymentError ?: 'Payment QR could not be generated. Please try again shortly.' }}
+                                    </p>
+                                @endif
 
-                                <div class="pay-qr__expired" id="pay-qr-expired" hidden>
+                                <div class="pay-qr__expired" id="pay-qr-expired" @if(!$isExpired) hidden @endif>
                                     <i class="fas fa-hourglass-end" aria-hidden="true"></i>
                                     <strong>QR expired</strong>
                                 </div>
@@ -130,8 +157,15 @@
 
                         <div class="pay-ticket__stub">
 
-                            <div class="pay-timer" id="pay-timer-block">
+                            @if($paymentError && !$isExpired)
+                                <div style="padding: 1rem; margin-bottom: 1rem; border-radius: 12px; background: #fff4e0; color: #92400e;">
+                                    <strong>Payment service unavailable</strong>
+                                    <p style="margin: .5rem 0 0;">{{ $paymentError }}</p>
+                                    <p style="margin: .5rem 0 0;">Please wait a moment and refresh this page. Your order has not been deleted.</p>
+                                </div>
+                            @endif
 
+                            <div class="pay-timer" id="pay-timer-block" @if($isExpired || !$qrPayload || $paymentError) hidden @endif>
                                 <p class="pay-label">QR expires in</p>
 
                                 <p class="pay-timer__time" id="timer_display" role="timer">03:00</p>
@@ -139,42 +173,51 @@
                                 <div class="pay-bar" aria-hidden="true">
                                     <span id="pay-bar-fill"></span>
                                 </div>
-
                             </div>
 
                             <p class="pay-status" id="pay-status" role="status">
                                 <span class="pay-spin" aria-hidden="true"></span>
-                                <span id="pay-status-text">Waiting for payment confirmation…</span>
+                                <span id="pay-status-text">
+                                    @if($isExpired)
+                                        QR expired. Checking whether your payment was received…
+                                    @elseif($paymentError)
+                                        Waiting for payment service…
+                                    @else
+                                        Waiting for payment confirmation…
+                                    @endif
+                                </span>
                             </p>
 
                             {{-- DONE BUTTON --}}
-                            <form
-                                action="{{ route('checkout.complete', $order) }}"
-                                method="POST"
-                                class="pay-done"
-                                id="pay-done"
-                            >
-                                @csrf
+                            @if(!$isExpired && $qrPayload && !$paymentError)
+                                <form
+                                    action="{{ route('checkout.complete', $order) }}"
+                                    method="POST"
+                                    class="pay-done"
+                                    id="pay-done"
+                                >
+                                    @csrf
 
-                                <button type="submit" class="pay-btn pay-btn--primary done-payment-btn" id="pay-done-btn">
-                                    <i class="fas fa-check-circle" aria-hidden="true"></i>
-                                    <span>Done, I've paid</span>
-                                </button>
+                                    <button type="submit" class="pay-btn pay-btn--primary done-payment-btn" id="pay-done-btn">
+                                        <i class="fas fa-check-circle" aria-hidden="true"></i>
+                                        <span>Done, I've paid</span>
+                                    </button>
 
-                                <p class="pay-done__note" id="pay-done-note">
-                                    Only press this after you've completed the payment in your banking app.
+                                    <p class="pay-done__note" id="pay-done-note">
+                                        Only press this after you've completed the payment in your banking app.
+                                    </p>
+                                </form>
+                            @endif
+
+                            {{-- Shown after the QR expires --}}
+                            <div class="pay-expired-actions" id="pay-expired-actions" @if(!$isExpired) hidden @endif>
+                                <p>
+                                    Your QR code has expired. We are still checking for payment confirmation.
+                                    Please do not create another order or make another payment until this order is resolved.
                                 </p>
-                            </form>
-
-                            {{-- Shown only after the QR expires --}}
-                            <div class="pay-expired-actions" id="pay-expired-actions" hidden>
-
-                                <p>This payment session has ended. Start again from the event page to get a new code.</p>
-
-                                <a href="{{ url('/') }}#events-section" class="pay-btn pay-btn--outline">
-                                    <span>Back to events</span>
-                                </a>
-
+                                <p>
+                                    If you already paid, please wait for confirmation or contact Event PLUS support with your order reference.
+                                </p>
                             </div>
 
                         </div>
@@ -1002,11 +1045,16 @@ document.addEventListener('DOMContentLoaded', function () {
     const successUrl = @json(route('checkout.success', $order));
     const statusUrl = '/api/check-order-status/' + encodeURIComponent(orderId);
 
-    const DURATION = 180000;           // 3 minutes
-    const URGENT_AT = 30000;           // last 30 seconds
-    const endAt = Date.now() + DURATION;
+    const expiresAt = @json($expiresAtMs);
+    const initiallyExpired = @json($isExpired);
+    const hasQr = @json((bool) $qrPayload);
+    const hasPaymentError = @json((bool) $paymentError);
+
+    const DURATION = 180000;
+    const URGENT_AT = 30000;
 
     const ticket = document.getElementById('pay-ticket');
+    const timerBlock = document.getElementById('pay-timer-block');
     const timerDisplay = document.getElementById('timer_display');
     const barFill = document.getElementById('pay-bar-fill');
     const statusText = document.getElementById('pay-status-text');
@@ -1015,129 +1063,182 @@ document.addEventListener('DOMContentLoaded', function () {
 
     const doneForm = document.getElementById('pay-done');
     const doneBtn = document.getElementById('pay-done-btn');
-    const doneLabel = doneBtn ? doneBtn.querySelector('span') : null;
-    const doneDefault = doneLabel ? doneLabel.textContent : '';
 
-    let finished = false;
+    let paidRedirecting = false;
+    let expired = initiallyExpired || !expiresAt || !hasQr;
     let inFlight = false;
     let countdownId = null;
     let pollId = null;
 
-
-    /* ---------- Countdown (based on the clock, so it stays accurate in background tabs) ---------- */
-
-    function pad(n) {
-        return n < 10 ? '0' + n : String(n);
+    function pad(number) {
+        return number < 10 ? '0' + number : String(number);
     }
 
-    function render() {
-        const left = Math.max(0, endAt - Date.now());
-        const total = Math.ceil(left / 1000);
-
-        if (timerDisplay) {
-            timerDisplay.textContent = pad(Math.floor(total / 60)) + ':' + pad(total % 60);
-        }
-
-        if (barFill) {
-            barFill.style.transform = 'scaleX(' + (left / DURATION) + ')';
-        }
-
-        if (ticket) {
-            ticket.classList.toggle('is-urgent', left > 0 && left <= URGENT_AT);
-        }
-
-        if (left <= 0) expire();
-    }
-
-
-    /* ---------- Status polling ---------- */
-
-    function check() {
-        if (finished || inFlight) return Promise.resolve();
-
-        inFlight = true;
-
-        return fetch(statusUrl, { headers: { 'Accept': 'application/json' } })
-            .then(function (response) {
-                if (!response.ok) throw new Error('HTTP ' + response.status);
-                return response.json();
-            })
-            .then(function (data) {
-                if (data && data.status === 'paid') paid();
-            })
-            .catch(function (err) {
-                console.error('Polling error:', err);
-            })
-            .then(function () {
-                inFlight = false;
-            });
-    }
-
-    function stopTimers() {
+    function stopCountdown() {
         clearInterval(countdownId);
-        clearInterval(pollId);
+        countdownId = null;
     }
 
     function paid() {
-        if (finished) return;
+        if (paidRedirecting) return;
 
-        finished = true;
-        stopTimers();
+        paidRedirecting = true;
+
+        stopCountdown();
+        clearInterval(pollId);
 
         if (ticket) ticket.classList.add('is-paid');
-        if (statusText) statusText.textContent = 'Payment received. Redirecting…';
+
+        if (statusText) {
+            statusText.textContent = 'Payment received. Redirecting…';
+        }
 
         window.location.href = successUrl;
     }
 
     function expire() {
-        if (finished) return;
+        if (expired || paidRedirecting) return;
 
-        stopTimers();
+        expired = true;
 
-        // One last check, in case the payment landed just before the timer ran out
-        check().then(function () {
-            if (finished) return;
+        stopCountdown();
 
-            finished = true;
+        if (ticket) {
+            ticket.classList.remove('is-urgent');
+            ticket.classList.add('is-expired');
+        }
 
-            if (ticket) {
-                ticket.classList.remove('is-urgent');
-                ticket.classList.add('is-expired');
+        if (timerDisplay) timerDisplay.textContent = '00:00';
+        if (barFill) barFill.style.transform = 'scaleX(0)';
+        if (qrExpired) qrExpired.hidden = false;
+        if (expiredActions) expiredActions.hidden = false;
+        if (timerBlock) timerBlock.hidden = true;
+
+        if (doneBtn) {
+            doneBtn.disabled = true;
+        }
+
+        if (statusText) {
+            statusText.textContent =
+                'QR expired. Checking whether your payment was received…';
+        }
+
+        // Continue payment polling after expiry.
+    }
+
+    function render() {
+        if (paidRedirecting || expired) return;
+
+        const left = Math.max(0, expiresAt - Date.now());
+        const total = Math.ceil(left / 1000);
+
+        if (timerDisplay) {
+            timerDisplay.textContent =
+                pad(Math.floor(total / 60)) + ':' + pad(total % 60);
+        }
+
+        if (barFill) {
+            barFill.style.transform =
+                'scaleX(' + Math.min(1, left / DURATION) + ')';
+        }
+
+        if (ticket) {
+            ticket.classList.toggle(
+                'is-urgent',
+                left > 0 && left <= URGENT_AT
+            );
+        }
+
+        if (left <= 0) {
+            expire();
+        }
+    }
+
+    function check() {
+        if (paidRedirecting || inFlight) {
+            return Promise.resolve();
+        }
+
+        inFlight = true;
+
+        return fetch(statusUrl, {
+            method: 'GET',
+            cache: 'no-store',
+            headers: {
+                'Accept': 'application/json'
+            }
+        })
+        .then(function (response) {
+            if (!response.ok) {
+                throw new Error('HTTP ' + response.status);
             }
 
-            if (timerDisplay) timerDisplay.textContent = '00:00';
-            if (barFill) barFill.style.transform = 'scaleX(0)';
-            if (qrExpired) qrExpired.hidden = false;
-            if (expiredActions) expiredActions.hidden = false;
-            if (statusText) statusText.textContent = 'This QR code has expired.';
+            return response.json();
+        })
+        .then(function (data) {
+            const status = String(data.status || '').toLowerCase();
+
+            if (['paid', 'approved', 'completed'].includes(status)) {
+                paid();
+            } else if (expired && statusText) {
+                statusText.textContent =
+                    'QR expired. Payment has not yet been confirmed. Checking for bank updates…';
+            }
+        })
+        .catch(function (error) {
+            console.error('Payment status check failed:', error);
+        })
+        .finally(function () {
+            inFlight = false;
         });
     }
 
-    render();
-    countdownId = setInterval(render, 1000);
+    // Hide the QR timer for missing QR or payment initialization errors.
+    if (expired) {
+        if (ticket) ticket.classList.add('is-expired');
+        if (qrExpired && initiallyExpired) qrExpired.hidden = false;
+        if (expiredActions && initiallyExpired) expiredActions.hidden = false;
+    }
+
+    // Check payment immediately.
+    check();
+
+    if (!expired) {
+        render();
+        countdownId = setInterval(render, 1000);
+    }
+
+    // Keep checking even after QR expiry.
     pollId = setInterval(check, 3000);
 
-    // Coming back from the banking app: check straight away instead of waiting for the next poll
     document.addEventListener('visibilitychange', function () {
-        if (document.visibilityState === 'visible') check();
+        if (document.visibilityState === 'visible') {
+            render();
+            check();
+        }
     });
 
-
-    /* ---------- Done button ---------- */
-
+    // Temporary local testing button.
     if (doneForm && doneBtn) {
-        doneForm.addEventListener('submit', function () {
+        doneForm.addEventListener('submit', function (event) {
+            if (expired || hasPaymentError) {
+                event.preventDefault();
+                return;
+            }
+
             doneBtn.disabled = true;
-            if (doneLabel) doneLabel.textContent = 'Checking…';
+
+            const label = doneBtn.querySelector('span');
+
+            if (label) {
+                label.textContent = 'Checking…';
+            }
         });
 
-        // Back button restores the page from cache: make the button usable again
-        window.addEventListener('pageshow', function (e) {
-            if (!e.persisted) return;
-
-            doneBtn.disabled = false;
-            if (doneLabel) doneLabel.textContent = doneDefault;
+        window.addEventListener('pageshow', function () {
+            if (!paidRedirecting && !expired) {
+                doneBtn.disabled = false;
+            }
         });
     }
 
