@@ -50,11 +50,16 @@ class MmqrCallbackController extends Controller
                     ], 404);
                 }
 
-                $currentStatus = strtolower((string) $order->payment_status);
+                $currentStatus = strtolower(
+                    (string) $order->payment_status
+                );
 
-                // Idempotency: repeated successful callbacks must not
-                // confirm reservations or generate tickets a second time.
-                if (in_array($currentStatus, ['paid', 'approved', 'completed'], true)) {
+                // Idempotency: already-paid orders must never be processed again.
+                if (in_array(
+                    $currentStatus,
+                    ['paid', 'approved', 'completed'],
+                    true
+                )) {
                     return response()->json([
                         'qrReferenceNo' => $qrReferenceNo,
                         'returnCode' => '0000',
@@ -63,7 +68,7 @@ class MmqrCallbackController extends Controller
                 }
 
                 // Only process a successful bank transaction here.
-                // Other callback statuses are not enough to safely release stock.
+                // Other callback statuses do not release stock.
                 if ($transStatusCode !== 'SUCCESS') {
                     Log::warning('MMQR non-success callback received', [
                         'order_number' => $referenceNo,
@@ -99,7 +104,7 @@ class MmqrCallbackController extends Controller
                     ]);
                 }
 
-                // Verify currency and amount.
+                // Verify currency and amount before changing order status.
                 $currency = (string) $request->input('transCurrency');
                 $amount = $request->input('transAmount');
 
@@ -123,6 +128,75 @@ class MmqrCallbackController extends Controller
                         'qrReferenceNo' => $qrReferenceNo,
                         'returnCode' => '0007',
                         'message' => 'Payment amount or currency mismatch. Transaction requires verification.',
+                    ]);
+                }
+
+                /*
+                 * IMPORTANT:
+                 * If the five-minute timeout already failed this order,
+                 * a late successful bank payment must NOT issue tickets
+                 * or confirm T-shirt reservations.
+                 *
+                 * Flag it for manual refund/reconciliation instead.
+                 */
+                if (in_array(
+                    $currentStatus,
+                    ['failed', 'expired', 'refund_required'],
+                    true
+                )) {
+                    if ($currentStatus !== 'refund_required') {
+                        $order->payment_status = 'refund_required';
+
+                        if ($request->filled('transactionId')) {
+                            $order->bank_transaction_id =
+                                $request->input('transactionId');
+                        }
+
+                        $order->save();
+
+                        Log::critical(
+                            'MMQR successful payment received after order expiry. Manual refund required.',
+                            [
+                                'order_number' => $referenceNo,
+                                'qr_reference_no' => $qrReferenceNo,
+                                'transaction_id' => $order->bank_transaction_id,
+                                'amount' => $amount,
+                                'currency' => $currency,
+                            ]
+                        );
+                    } else {
+                        Log::warning(
+                            'Repeated MMQR success callback for refund-required order.',
+                            [
+                                'order_number' => $referenceNo,
+                                'qr_reference_no' => $qrReferenceNo,
+                                'transaction_id' => $request->input('transactionId'),
+                            ]
+                        );
+                    }
+
+                    return response()->json([
+                        'qrReferenceNo' => $qrReferenceNo,
+                        'returnCode' => '0007',
+                        'message' => 'Payment received after order expiry. Manual reconciliation is required.',
+                    ]);
+                }
+
+                // Never process an unexpected non-pending status.
+                if ($currentStatus !== 'pending') {
+                    Log::critical(
+                        'MMQR successful callback received for unexpected order status.',
+                        [
+                            'order_number' => $referenceNo,
+                            'payment_status' => $currentStatus,
+                            'qr_reference_no' => $qrReferenceNo,
+                        ]
+                    );
+
+                    return response()->json([
+                        'qrReferenceNo' => $qrReferenceNo,
+                        'returnCode' => '0007',
+                        'message' => 'Order status requires manual verification.',
                     ]);
                 }
 
@@ -180,7 +254,7 @@ class MmqrCallbackController extends Controller
 
                 // Confirm the T-shirt reservations made during checkout.
                 // This must succeed before the order can become paid.
-                $reservationResult = app(OrderTshirtFulfillmentService::class)
+                app(OrderTshirtFulfillmentService::class)
                     ->confirmReservations($order);
 
                 // Mark paid only after reservation confirmation succeeds.
@@ -189,7 +263,8 @@ class MmqrCallbackController extends Controller
                 $order->paid_at = now();
 
                 if ($request->filled('transactionId')) {
-                    $order->bank_transaction_id = $request->input('transactionId');
+                    $order->bank_transaction_id =
+                        $request->input('transactionId');
                 }
 
                 $order->save();
