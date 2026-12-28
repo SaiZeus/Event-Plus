@@ -276,7 +276,7 @@
                 <div class="ep-stat-icon amber"><i class="fa-solid fa-users"></i></div>
             </div>
             <p class="ep-stat-label">Runners</p>
-            <h3 class="ep-stat-value">{{ number_format($loyaltyRunners->total()) }}</h3>
+            <h3 class="ep-stat-value">{{ number_format($totalTicketsSold) }}</h3>
         </div>
 
         <div class="ep-stat">
@@ -361,7 +361,7 @@
         <div class="ep-footer">
             <span>
                 @if($loyaltyRunners->total() > 0)
-                    Showing {{ $loyaltyRunners->firstItem() }}–{{ $loyaltyRunners->lastItem() }} of {{ $loyaltyRunners->total() }} runners
+                    Showing {{ $loyaltyRunners->firstItem() }}–{{ $loyaltyRunners->lastItem() }} of {{ $loyaltyRunners->total() }} emails
                 @else
                     No runners yet
                 @endif
