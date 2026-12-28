@@ -1,34 +1,10 @@
-@if(auth('admin')->user()->isEventAdmin())
-
-<!DOCTYPE html>
-
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{ $event->title }} - Attendees Directory</title>
-
-    <link rel="stylesheet"
-          href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-
-</head>
-
-<body class="eventplus-standalone-body">
-
-<div class="eventplus-standalone-container">
-
-@else
-
-
-@extends('layouts.admin')
+{{-- Event admins get a layout without the sidebar. Do not wrap @extends in @if: Blade applies it regardless. --}}
+@extends(auth('admin')->user()->isEventAdmin() ? 'layouts.event-admin' : 'layouts.admin')
 
 @section('title', 'Event Attendees & Revenue')
 @section('page-title', 'Attendees Directory - ' . $event->title)
 
 @section('content')
-
-
-@endif
 
 @php
     $isEventAdmin = auth('admin')->user()->isEventAdmin();
@@ -1577,17 +1553,4 @@ function confirmAttendeeDeletion(event, form) {
 })();
 </script>
 
-@if(auth('admin')->user()->isEventAdmin())
-
-</div>
-
-</body>
-</html>
-
-@else
-
-
 @endsection
-
-
-@endif
