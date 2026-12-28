@@ -1,12 +1,12 @@
 @extends('layouts.master')
 
-@section('title', 'MMQR Payment - Order #' . $order->order_number)
+@section('title', __('MMQR Payment - Order #') . $order->order_number)
 
 @push('styles')
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@0,12..96,600;0,12..96,800&display=swap" rel="stylesheet">
 @endpush
 
 @section('content')
@@ -14,7 +14,6 @@
 @php
     $amount = number_format($order->total_amount, 2);
 
-    // Defaults so the view never fails if the controller doesn't pass these.
     $paymentError = $paymentError ?? null;
 
     $qrPayload = ($mmqrData['qr_code_info'] ?? null) ?: $order->qr_code_info;
@@ -34,57 +33,91 @@
             $order->payment_expires_at
             && $order->payment_expires_at->isPast()
         );
+
+    /*
+    |--------------------------------------------------------------------------
+    | EXTRA PERSON REGISTRATION
+    |--------------------------------------------------------------------------
+    */
+
+    $orderAttendees = $order->attendees ?? collect();
+
+    $hasExtraPerson = $orderAttendees->contains(function ($attendee) {
+        return $attendee->registration_type === 'extra_person';
+    });
+
+    $hasOriginal = $orderAttendees->contains(function ($attendee) {
+        return ($attendee->registration_type ?? 'original') === 'original';
+    });
+
+    $extraPersonCount = $orderAttendees->filter(function ($attendee) {
+        return $attendee->registration_type === 'extra_person';
+    })->count();
+
+    /*
+    |--------------------------------------------------------------------------
+    | PROMO DETAILS
+    |--------------------------------------------------------------------------
+    */
+
+    $promoAttendees = $orderAttendees->filter(function ($attendee) {
+        return !empty($attendee->promo_code_id)
+            && $attendee->registration_type !== 'extra_person';
+    });
+
+    $promoGroups = $promoAttendees->groupBy('promo_code_id');
 @endphp
 
 <div class="pay">
 
-    {{-- =========================================================
-    HERO
-    ========================================================= --}}
+    {{-- HERO --}}
 
     <header class="pay-hero">
-
         <div class="container">
 
-            <ol class="pay-steps" aria-label="Registration progress">
+            <ol class="pay-steps" aria-label="{{ __('Registration progress') }}">
 
                 <li class="is-done">
-                    <span class="pay-steps__n" aria-hidden="true"><i class="fas fa-check"></i></span>
-                    Tickets
+                    <span class="pay-steps__n" aria-hidden="true">
+                        <i class="fas fa-check"></i>
+                    </span>
+                    {{ __('Tickets') }}
                 </li>
 
                 <li class="is-done">
-                    <span class="pay-steps__n" aria-hidden="true"><i class="fas fa-check"></i></span>
-                    Participant details
+                    <span class="pay-steps__n" aria-hidden="true">
+                        <i class="fas fa-check"></i>
+                    </span>
+                    {{ __('Participant details') }}
                 </li>
 
                 <li class="is-done">
-                    <span class="pay-steps__n" aria-hidden="true"><i class="fas fa-check"></i></span>
-                    Waiver
+                    <span class="pay-steps__n" aria-hidden="true">
+                        <i class="fas fa-check"></i>
+                    </span>
+                    {{ __('Waiver') }}
                 </li>
 
                 <li class="is-current" aria-current="step">
-                    <span class="pay-steps__n" aria-hidden="true"><i class="fas fa-credit-card"></i></span>
-                    Payment
+                    <span class="pay-steps__n" aria-hidden="true">
+                        <i class="fas fa-credit-card"></i>
+                    </span>
+                    {{ __('Payment') }}
                 </li>
 
             </ol>
 
-            <h1 class="pay-title">Scan to pay</h1>
+            <h1 class="pay-title">{{ __('Scan to pay') }}</h1>
 
             <p class="pay-lead">
-                Scan the MMQR code with your banking app and keep this page open.
-                We'll confirm your payment automatically.
+                {{ __('Scan the MMQR code with your banking app and keep this page open. We\'ll confirm your payment automatically.') }}
             </p>
 
         </div>
-
     </header>
 
 
-    {{-- =========================================================
-    MAIN
-    ========================================================= --}}
+    {{-- MAIN --}}
 
     <main class="pay-main">
 
@@ -92,43 +125,51 @@
 
             <div class="pay-grid">
 
-                {{-- =================================================
-                     QR TICKET
-                ================================================== --}}
+                {{-- QR TICKET --}}
 
-                <section class="pay-ticket-wrap" aria-label="MMQR payment">
+                <section class="pay-ticket-wrap" aria-label="{{ __('MMQR payment') }}">
 
                     <article class="pay-ticket" id="pay-ticket">
 
                         <div class="pay-ticket__top">
 
-                            <p class="pay-label">Total to pay</p>
+                            <p class="pay-label">{{ __('Total to pay') }}</p>
 
                             <p class="pay-amount">
-                                {{ $amount }} <small>MMK</small>
+                                {{ $amount }} <small>{{ __('MMK') }}</small>
                             </p>
 
                             <div class="pay-qr">
 
                                 @if($qrPayload && !$isExpired && !$paymentError)
+
                                     <img
                                         id="imgQR"
                                         src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&data={{ urlencode($qrPayload) }}"
-                                        alt="MMQR code for order {{ $order->order_number }}"
+                                        alt="{{ __('MMQR code for order :number', ['number' => $order->order_number]) }}"
                                     >
+
                                 @elseif($isExpired)
+
                                     <p style="padding: 2rem; color: #be185d;">
-                                        This payment QR has expired.
+                                        {{ __('This payment QR has expired.') }}
                                     </p>
+
                                 @else
+
                                     <p style="padding: 2rem; color: #be185d;">
-                                        {{ $paymentError ?: 'Payment QR could not be generated. Please try again shortly.' }}
+                                        {{ $paymentError ?: __('Payment QR could not be generated. Please try again shortly.') }}
                                     </p>
+
                                 @endif
 
-                                <div class="pay-qr__expired" id="pay-qr-expired" @if(!$isExpired) hidden @endif>
+                                <div
+                                    class="pay-qr__expired"
+                                    id="pay-qr-expired"
+                                    @if(!$isExpired) hidden @endif
+                                >
                                     <i class="fas fa-hourglass-end" aria-hidden="true"></i>
-                                    <strong>QR expired</strong>
+                                    <strong>{{ __('QR expired') }}</strong>
                                 </div>
 
                             </div>
@@ -144,11 +185,12 @@
 
                             </div>
 
-                            <p class="pay-powered">Secure payment powered by CB Bank</p>
+                            <p class="pay-powered">
+                                {{ __('Secure payment powered by CB Bank') }}
+                            </p>
 
                             <p class="pay-phone-tip">
-                                Paying on this phone? Take a screenshot of the code and upload it on your
-                                banking app's scan screen, if it has that option.
+                                {{ __('Paying on this phone? Take a screenshot of the code and upload it on your banking app\'s scan screen, if it has that option.') }}
                             </p>
 
                         </div>
@@ -158,47 +200,75 @@
                         <div class="pay-ticket__stub">
 
                             @if($paymentError && !$isExpired)
+
                                 <div style="padding: 1rem; margin-bottom: 1rem; border-radius: 12px; background: #fff4e0; color: #92400e;">
-                                    <strong>Payment service unavailable</strong>
-                                    <p style="margin: .5rem 0 0;">{{ $paymentError }}</p>
-                                    <p style="margin: .5rem 0 0;">Please wait a moment and refresh this page. Your order has not been deleted.</p>
+
+                                    <strong>{{ __('Payment service unavailable') }}</strong>
+
+                                    <p style="margin: .5rem 0 0;">
+                                        {{ $paymentError }}
+                                    </p>
+
+                                    <p style="margin: .5rem 0 0;">
+                                        {{ __('Please wait a moment and refresh this page. Your order has not been deleted.') }}
+                                    </p>
+
                                 </div>
+
                             @endif
 
-                            <div class="pay-timer" id="pay-timer-block" @if($isExpired || !$qrPayload || $paymentError) hidden @endif>
-                                <p class="pay-label">QR expires in</p>
+                            <div
+                                class="pay-timer"
+                                id="pay-timer-block"
+                                @if($isExpired || !$qrPayload || $paymentError) hidden @endif
+                            >
 
-                                <p class="pay-timer__time" id="timer_display" role="timer">03:00</p>
+                                <p class="pay-label">{{ __('QR expires in') }}</p>
+
+                                <p class="pay-timer__time" id="timer_display" role="timer">
+                                    03:00
+                                </p>
 
                                 <div class="pay-bar" aria-hidden="true">
                                     <span id="pay-bar-fill"></span>
                                 </div>
+
                             </div>
 
                             <p class="pay-status" id="pay-status" role="status">
+
                                 <span class="pay-spin" aria-hidden="true"></span>
+
                                 <span id="pay-status-text">
+
                                     @if($isExpired)
                                         QR expired. Checking whether your payment was received…
                                     @elseif($paymentError)
-                                        Waiting for payment service…
+                                        {{ __('Waiting for payment service…') }}
                                     @else
-                                        Waiting for payment confirmation…
+                                        {{ __('Waiting for payment confirmation…') }}
                                     @endif
+
                                 </span>
+
                             </p>
 
-                            
+                            {{-- SHOWN AFTER QR EXPIRY --}}
 
-                            {{-- Shown after the QR expires --}}
-                            <div class="pay-expired-actions" id="pay-expired-actions" @if(!$isExpired) hidden @endif>
+                            <div
+                                class="pay-expired-actions"
+                                id="pay-expired-actions"
+                                @if(!$isExpired) hidden @endif
+                            >
+
                                 <p>
-                                    Your QR code has expired. We are still checking for payment confirmation.
-                                    Please do not create another order or make another payment until this order is resolved.
+                                    {{ __('Your QR code has expired. We are still checking for payment confirmation. Please do not create another order or make another payment until this order is resolved.') }}
                                 </p>
+
                                 <p>
-                                    If you already paid, please wait for confirmation or contact Event PLUS support with your order reference.
+                                    {{ __('If you already paid, please wait for confirmation or contact Event PLUS support with your order reference.') }}
                                 </p>
+
                             </div>
 
                         </div>
@@ -208,143 +278,252 @@
                 </section>
 
 
-                {{-- =================================================
-                     ORDER DETAILS + HOW TO PAY
-                ================================================== --}}
+                {{-- ORDER DETAILS + HOW TO PAY --}}
 
                 <aside class="pay-side">
 
                     <section class="pay-card" aria-labelledby="pay-order-title">
 
-                        <h2 class="pay-h" id="pay-order-title">Order details</h2>
+                        <h2 class="pay-h" id="pay-order-title">
+                            {{ __('Order details') }}
+                        </h2>
 
                         <dl class="pay-facts">
 
+                            {{-- MERCHANT --}}
+
                             <div class="pay-fact">
-                                <span class="pay-fact__icon" aria-hidden="true"><i class="fas fa-store"></i></span>
+
+                                <span class="pay-fact__icon" aria-hidden="true">
+                                    <i class="fas fa-store"></i>
+                                </span>
+
                                 <div>
-                                    <dt>Merchant</dt>
+                                    <dt>{{ __('Merchant') }}</dt>
                                     <dd>Event PLUS Team</dd>
                                 </div>
+
                             </div>
 
+
+                            {{-- ORDER REFERENCE --}}
+
                             <div class="pay-fact">
-                                <span class="pay-fact__icon" aria-hidden="true"><i class="fas fa-hashtag"></i></span>
+
+                                <span class="pay-fact__icon" aria-hidden="true">
+                                    <i class="fas fa-hashtag"></i>
+                                </span>
+
                                 <div>
-                                    <dt>Order reference</dt>
+                                    <dt>{{ __('Order reference') }}</dt>
                                     <dd>{{ $order->order_number }}</dd>
                                 </div>
+
                             </div>
+
 
                             {{-- REGISTRATION TYPE --}}
+
                             <div class="pay-fact">
+
                                 <span class="pay-fact__icon" aria-hidden="true">
-                                    <i class="fas {{ $order->isGroupBuy() ? 'fa-users' : 'fa-user' }}"></i>
+
+                                    <i class="fas {{
+                                        $hasExtraPerson
+                                            ? 'fa-user-plus'
+                                            : ($order->isGroupBuy() ? 'fa-users' : 'fa-user')
+                                    }}"></i>
+
                                 </span>
+
                                 <div>
-                                    <dt>Registration type</dt>
-                                    <dd>{{ $order->isGroupBuy() ? 'Group Buy' : 'Individual' }}</dd>
+
+                                    <dt>{{ __('Registration type') }}</dt>
+
+                                    <dd>
+
+                                        @if($hasExtraPerson && $hasOriginal)
+
+                                            {{ __('Original + Guest / Partner') }}
+
+                                        @elseif($hasExtraPerson)
+
+                                            {{ __('Guest / Partner') }}
+
+                                        @elseif($order->isGroupBuy())
+
+                                            {{ __('Group Buy') }}
+
+                                        @else
+
+                                            {{ __('Individual') }}
+
+                                        @endif
+
+                                    </dd>
+
                                 </div>
+
                             </div>
 
-                            {{-- GROUP BUY DETAILS --}}
-                            @if($order->isGroupBuy())
+
+                            {{-- EXTRA PERSON DETAILS --}}
+
+                            @if($hasExtraPerson)
+
                                 <div class="pay-fact">
+
+                                    <span class="pay-fact__icon" aria-hidden="true">
+                                        <i class="fas fa-user-plus"></i>
+                                    </span>
+
+                                    <div>
+
+                                        <dt>{{ __('Guest / Partner tickets') }}</dt>
+
+                                        <dd>
+                                            {{ __(':count tickets', ['count' => $extraPersonCount]) }}
+                                        </dd>
+
+                                    </div>
+
+                                </div>
+
+                            @endif
+
+
+                            {{-- GROUP BUY DETAILS --}}
+                            {{-- Extra Person orders cannot use Group Buy. --}}
+
+                            @if($order->isGroupBuy() && !$hasExtraPerson)
+
+                                <div class="pay-fact">
+
                                     <span class="pay-fact__icon" aria-hidden="true">
                                         <i class="fas fa-tag"></i>
                                     </span>
+
                                     <div>
-                                        <dt>Group deal</dt>
-                                        <dd>{{ $order->group_buy_name ?: 'Group Buy' }}</dd>
+                                        <dt>{{ __('Group deal') }}</dt>
+                                        <dd>{{ $order->group_buy_name ?: __('Group Buy') }}</dd>
                                     </div>
+
                                 </div>
 
                                 @if(filled($order->group_name))
+
                                     <div class="pay-fact">
+
                                         <span class="pay-fact__icon" aria-hidden="true">
                                             <i class="fas fa-users-cog"></i>
                                         </span>
+
                                         <div>
-                                            <dt>Custom group name</dt>
+                                            <dt>{{ __('Custom group name') }}</dt>
                                             <dd>{{ $order->group_name }}</dd>
                                         </div>
+
                                     </div>
+
                                 @endif
 
                                 <div class="pay-fact">
+
                                     <span class="pay-fact__icon" aria-hidden="true">
                                         <i class="fas fa-ticket-alt"></i>
                                     </span>
+
                                     <div>
-                                        <dt>Group tickets</dt>
-                                        <dd>{{ $order->group_buy_quantity }} tickets</dd>
+                                        <dt>{{ __('Group tickets') }}</dt>
+                                        <dd>{{ __(':count tickets', ['count' => $order->group_buy_quantity]) }}</dd>
                                     </div>
+
                                 </div>
 
                                 @if((float) $order->group_buy_discount > 0)
+
                                     <div class="pay-fact">
+
                                         <span class="pay-fact__icon" aria-hidden="true">
                                             <i class="fas fa-percent"></i>
                                         </span>
+
                                         <div>
-                                            <dt>Group Buy discount</dt>
-                                            <dd>- {{ number_format((float) $order->group_buy_discount, 2) }} MMK</dd>
+                                            <dt>{{ __('Group Buy discount') }}</dt>
+                                            <dd>
+                                                - {{ number_format((float) $order->group_buy_discount, 2) }} {{ __('MMK') }}
+                                            </dd>
                                         </div>
+
                                     </div>
+
                                 @endif
+
                             @endif
 
-                            {{-- PROMO CODE DETAILS (promo discounts are stored per attendee) --}}
-                            @php
-                                $orderAttendees = $order->attendees ?? collect();
 
-                                $promoAttendees = $orderAttendees->filter(function ($attendee) {
-                                    return !empty($attendee->promo_code_id);
-                                });
-
-                                $promoGroups = $promoAttendees->groupBy('promo_code_id');
-                            @endphp
+                            {{-- PROMO CODE DETAILS --}}
 
                             @foreach($promoGroups as $promoCodeId => $promoGroupAttendees)
+
                                 @php
                                     $promoAttendee = $promoGroupAttendees->first();
+
                                     $promoCode = $promoAttendee->promoCode ?? null;
+
                                     $promoDiscountTotal = $promoGroupAttendees->sum(function ($attendee) {
                                         return (float) ($attendee->discount_amount ?? 0);
                                     });
                                 @endphp
 
                                 <div class="pay-fact">
+
                                     <span class="pay-fact__icon" aria-hidden="true">
                                         <i class="fas fa-ticket-alt"></i>
                                     </span>
+
                                     <div>
-                                        <dt>Promo code</dt>
-                                        <dd>{{ $promoCode->code ?? 'Applied promo code' }}</dd>
+                                        <dt>{{ __('Promo code') }}</dt>
+                                        <dd>{{ $promoCode->code ?? __('Applied promo code') }}</dd>
                                     </div>
+
                                 </div>
 
                                 @if($promoDiscountTotal > 0)
+
                                     <div class="pay-fact">
+
                                         <span class="pay-fact__icon" aria-hidden="true">
                                             <i class="fas fa-percent"></i>
                                         </span>
+
                                         <div>
-                                            <dt>Promo discount</dt>
-                                            <dd>- {{ number_format($promoDiscountTotal, 2) }} MMK</dd>
+                                            <dt>{{ __('Promo discount') }}</dt>
+                                            <dd>
+                                                - {{ number_format($promoDiscountTotal, 2) }} {{ __('MMK') }}
+                                            </dd>
                                         </div>
+
                                     </div>
+
                                 @endif
+
                             @endforeach
 
+
+                            {{-- AMOUNT DUE --}}
+
                             <div class="pay-fact">
+
                                 <span class="pay-fact__icon" aria-hidden="true">
                                     <i class="fas fa-receipt"></i>
                                 </span>
+
                                 <div>
-                                    <dt>Amount due</dt>
-                                    <dd>{{ $amount }} MMK</dd>
+                                    <dt>{{ __('Amount due') }}</dt>
+                                    <dd>{{ $amount }} {{ __('MMK') }}</dd>
                                 </div>
+
                             </div>
 
                         </dl>
@@ -352,25 +531,35 @@
                     </section>
 
 
+                    {{-- HOW TO PAY --}}
+
                     <section class="pay-card" aria-labelledby="pay-how-title">
 
-                        <h2 class="pay-h" id="pay-how-title">How to pay</h2>
+                        <h2 class="pay-h" id="pay-how-title">
+                            {{ __('How to pay') }}
+                        </h2>
 
                         <ol class="pay-how">
 
                             <li>
                                 <span class="pay-how__n" aria-hidden="true">1</span>
-                                <span>Open your banking app and choose scan or MMQR.</span>
+                                <span>
+                                    {{ __('Open your banking app and choose scan or MMQR.') }}
+                                </span>
                             </li>
 
                             <li>
                                 <span class="pay-how__n" aria-hidden="true">2</span>
-                                <span>Scan the code and check the amount shows <strong>{{ $amount }} MMK</strong> before you confirm.</span>
+                                <span>
+                                    {!! __('Scan the code and check the amount shows :amount before you confirm.', ['amount' => '<strong>' . e($amount) . ' ' . __('MMK') . '</strong>']) !!}
+                                </span>
                             </li>
 
                             <li>
                                 <span class="pay-how__n" aria-hidden="true">3</span>
-                                <span>Stay on this page. You'll move on automatically once the payment is confirmed.</span>
+                                <span>
+                                    {{ __('Stay on this page. You\'ll move on automatically once the payment is confirmed.') }}
+                                </span>
                             </li>
 
                         </ol>
@@ -378,11 +567,16 @@
                     </section>
 
 
+                    {{-- NOTICE --}}
+
                     <p class="pay-notice">
+
                         <i class="fas fa-lock" aria-hidden="true"></i>
+
                         <span>
-                            Please don't close or refresh this page while your payment is being processed.
+                            {{ __('Please don\'t close or refresh this page while your payment is being processed.') }}
                         </span>
+
                     </p>
 
                 </aside>
@@ -403,7 +597,7 @@
 <style>
 
 /* =========================================================
-   TOKENS (shared with the rest of the booking flow)
+   TOKENS
 ========================================================= */
 
 .pay {
@@ -655,7 +849,7 @@
 }
 
 
-/* ---------- Perforation with punched notches ---------- */
+/* ---------- Perforation ---------- */
 
 .pay-ticket__perf {
     position: relative;
@@ -687,7 +881,7 @@
 }
 
 
-/* ---------- Stub: timer, status, done ---------- */
+/* ---------- Stub ---------- */
 
 .pay-ticket__stub {
     padding: 1.5rem 1.75rem 1.75rem;
@@ -750,7 +944,9 @@
 }
 
 @keyframes pay-spin {
-    to { transform: rotate(360deg); }
+    to {
+        transform: rotate(360deg);
+    }
 }
 
 .pay-ticket.is-expired .pay-spin,
@@ -1042,8 +1238,6 @@ document.addEventListener('DOMContentLoaded', function () {
     const qrExpired = document.getElementById('pay-qr-expired');
     const expiredActions = document.getElementById('pay-expired-actions');
 
-    
-
     let paidRedirecting = false;
     let expired = initiallyExpired || !expiresAt || !hasQr;
     let inFlight = false;
@@ -1060,6 +1254,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function paid() {
+
         if (paidRedirecting) return;
 
         paidRedirecting = true;
@@ -1067,16 +1262,19 @@ document.addEventListener('DOMContentLoaded', function () {
         stopCountdown();
         clearInterval(pollId);
 
-        if (ticket) ticket.classList.add('is-paid');
+        if (ticket) {
+            ticket.classList.add('is-paid');
+        }
 
         if (statusText) {
-            statusText.textContent = 'Payment received. Redirecting…';
+            statusText.textContent = @json(__('Payment received. Redirecting…'));
         }
 
         window.location.href = successUrl;
     }
 
     function expire() {
+
         if (expired || paidRedirecting) return;
 
         expired = true;
@@ -1088,45 +1286,62 @@ document.addEventListener('DOMContentLoaded', function () {
             ticket.classList.add('is-expired');
         }
 
-        if (timerDisplay) timerDisplay.textContent = '00:00';
-        if (barFill) barFill.style.transform = 'scaleX(0)';
-        if (qrExpired) qrExpired.hidden = false;
-        if (expiredActions) expiredActions.hidden = false;
-        if (timerBlock) timerBlock.hidden = true;
+        if (timerDisplay) {
+            timerDisplay.textContent = '00:00';
+        }
 
-        if (doneBtn) {
-            doneBtn.disabled = true;
+        if (barFill) {
+            barFill.style.transform = 'scaleX(0)';
+        }
+
+        if (qrExpired) {
+            qrExpired.hidden = false;
+        }
+
+        if (expiredActions) {
+            expiredActions.hidden = false;
+        }
+
+        if (timerBlock) {
+            timerBlock.hidden = true;
         }
 
         if (statusText) {
             statusText.textContent =
-                'QR expired. Checking whether your payment was received…';
+                @json(__('QR expired. Checking whether your payment was received…'));
         }
 
         // Continue payment polling after expiry.
     }
 
     function render() {
+
         if (paidRedirecting || expired) return;
 
         const left = Math.max(0, expiresAt - Date.now());
         const total = Math.ceil(left / 1000);
 
         if (timerDisplay) {
+
             timerDisplay.textContent =
                 pad(Math.floor(total / 60)) + ':' + pad(total % 60);
+
         }
 
         if (barFill) {
+
             barFill.style.transform =
                 'scaleX(' + Math.min(1, left / DURATION) + ')';
+
         }
 
         if (ticket) {
+
             ticket.classList.toggle(
                 'is-urgent',
                 left > 0 && left <= URGENT_AT
             );
+
         }
 
         if (left <= 0) {
@@ -1135,6 +1350,7 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function check() {
+
         if (paidRedirecting || inFlight) {
             return Promise.resolve();
         }
@@ -1148,57 +1364,91 @@ document.addEventListener('DOMContentLoaded', function () {
                 'Accept': 'application/json'
             }
         })
+
         .then(function (response) {
+
             if (!response.ok) {
                 throw new Error('HTTP ' + response.status);
             }
 
             return response.json();
+
         })
+
         .then(function (data) {
+
             const status = String(data.status || '').toLowerCase();
 
             if (['paid', 'approved', 'completed'].includes(status)) {
+
                 paid();
+
             } else if (expired && statusText) {
+
                 statusText.textContent =
-                    'QR expired. Payment has not yet been confirmed. Checking for bank updates…';
+                    @json(__('QR expired. Payment has not yet been confirmed. Checking for bank updates…'));
+
             }
+
         })
+
         .catch(function (error) {
+
             console.error('Payment status check failed:', error);
+
         })
+
         .finally(function () {
+
             inFlight = false;
+
         });
     }
 
     // Hide the QR timer for missing QR or payment initialization errors.
+
     if (expired) {
-        if (ticket) ticket.classList.add('is-expired');
-        if (qrExpired && initiallyExpired) qrExpired.hidden = false;
-        if (expiredActions && initiallyExpired) expiredActions.hidden = false;
+
+        if (ticket) {
+            ticket.classList.add('is-expired');
+        }
+
+        if (qrExpired && initiallyExpired) {
+            qrExpired.hidden = false;
+        }
+
+        if (expiredActions && initiallyExpired) {
+            expiredActions.hidden = false;
+        }
+
     }
 
     // Check payment immediately.
+
     check();
 
     if (!expired) {
+
         render();
+
         countdownId = setInterval(render, 1000);
+
     }
 
     // Keep checking even after QR expiry.
+
     pollId = setInterval(check, 3000);
 
     document.addEventListener('visibilitychange', function () {
+
         if (document.visibilityState === 'visible') {
+
             render();
             check();
-        }
-    });
 
-    
+        }
+
+    });
 
 });
 </script>

@@ -37,7 +37,18 @@
 
     // GROUP BUY: how many runners came through a group buy order.
     $groupBuyAttendeeCount = $attendees->filter(fn ($a) => $a->order && $a->order->isGroupBuy())->count();
-    $singleAttendeeCount = $attendees->count() - $groupBuyAttendeeCount;
+
+    // EXTRA PERSON: counted separately. Sponsors are confirmed runners in this same list.
+    $attendeesById = $attendees->keyBy('id');
+    $extraPersonCount = $attendees->where('registration_type', 'extra_person')->count();
+    $singleAttendeeCount = $attendees->count() - $groupBuyAttendeeCount - $extraPersonCount;
+
+    // GUESTS: which original ticket holders already have a guest, and which don't.
+    $guestsBySponsor = $attendees->where('registration_type', 'extra_person')->groupBy('sponsor_attendee_id');
+    $originalRunners = $attendees->filter(fn ($a) => $a->registration_type !== 'extra_person');
+    $withGuestCount = $originalRunners->filter(fn ($a) => $guestsBySponsor->has($a->id))->count();
+    $withoutGuestCount = $originalRunners->count() - $withGuestCount;
+    $showGuestStatus = $event->extra_person_enabled || $extraPersonCount > 0;
 
     $availableTshirtSizes = $event->tshirt_sizes ?? [];
     if (is_string($availableTshirtSizes)) {
@@ -514,22 +525,48 @@ body.ep-lock { overflow: hidden; }
             </div>
         @endif
 
-        {{-- GROUP BUY: filter by how the ticket was bought (only when this event has group buy orders) --}}
-        @if($groupBuyAttendeeCount > 0)
+        {{-- Which original ticket holders have a guest --}}
+        @if($showGuestStatus)
+            <div class="ep-filters" role="group" aria-label="Filter by guest status">
+                <button type="button" class="ep-filter is-active" data-guest="all">
+                    Any guest status <span>{{ $attendees->count() }}</span>
+                </button>
+                <button type="button" class="ep-filter" data-guest="has">
+                    <i class="fa-solid fa-user-check" aria-hidden="true"></i>
+                    Has guest <span>{{ $withGuestCount }}</span>
+                </button>
+                <button type="button" class="ep-filter" data-guest="none">
+                    <i class="fa-solid fa-user-clock" aria-hidden="true"></i>
+                    No guest yet <span>{{ $withoutGuestCount }}</span>
+                </button>
+            </div>
+        @endif
+
+        {{-- Filter by how the ticket was bought --}}
+        @if($groupBuyAttendeeCount > 0 || $extraPersonCount > 0)
             <div class="ep-filters" role="group" aria-label="Filter by purchase type">
 
                 <button type="button" class="ep-filter is-active" data-buytype="all">
                     All purchases <span>{{ $attendees->count() }}</span>
                 </button>
 
-                <button type="button" class="ep-filter" data-buytype="group">
-                    <i class="fa-solid fa-users" aria-hidden="true"></i>
-                    Group buy <span>{{ $groupBuyAttendeeCount }}</span>
-                </button>
-
                 <button type="button" class="ep-filter" data-buytype="single">
                     Individual <span>{{ $singleAttendeeCount }}</span>
                 </button>
+
+                @if($groupBuyAttendeeCount > 0)
+                    <button type="button" class="ep-filter" data-buytype="group">
+                        <i class="fa-solid fa-users" aria-hidden="true"></i>
+                        Group buy <span>{{ $groupBuyAttendeeCount }}</span>
+                    </button>
+                @endif
+
+                @if($extraPersonCount > 0)
+                    <button type="button" class="ep-filter" data-buytype="extra">
+                        <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
+                        Guest <span>{{ $extraPersonCount }}</span>
+                    </button>
+                @endif
 
             </div>
         @endif
@@ -574,6 +611,13 @@ $customGroupName = $isGroupBuy
     ? ($attendeeOrder->group_name ?: null)
     : null;
 
+                    // EXTRA PERSON: who sponsored this runner?
+                    $isExtraPerson = $attendee->registration_type === 'extra_person';
+                    $sponsor = $isExtraPerson ? $attendeesById->get($attendee->sponsor_attendee_id) : null;
+
+                    $myGuests = $isExtraPerson ? collect() : $guestsBySponsor->get($attendee->id, collect());
+                    $guestStatus = $isExtraPerson ? 'guest' : ($myGuests->isNotEmpty() ? 'has' : 'none');
+
                     $searchText = mb_strtolower(implode(' ', array_filter([
                         $attendee->full_name,
                         $attendee->father_name,
@@ -589,12 +633,17 @@ $customGroupName = $isGroupBuy
                         $attendeeOrder?->order_number,
                         $isGroupBuy ? 'group buy ' . $groupBuyLabel : null,
                         $customGroupName,
+                        $isExtraPerson ? 'guest' : null,
+                        $myGuests->pluck('full_name')->implode(' '),
+                        $sponsor?->full_name,
+                        $sponsor?->ticket_code,
                     ])));
                 @endphp
 
                 <tbody class="att-group"
                        data-category="{{ $attendee->ticket_category_id ?? 0 }}"
-                       data-buytype="{{ $isGroupBuy ? 'group' : 'single' }}"
+                       data-buytype="{{ $isExtraPerson ? 'extra' : ($isGroupBuy ? 'group' : 'single') }}"
+                       data-guest="{{ $guestStatus }}"
                        data-search="{{ $searchText }}">
 
                     {{-- ===== Main row ===== --}}
@@ -609,6 +658,34 @@ $customGroupName = $isGroupBuy
                                 <div>
                                     <p class="att-name">{{ $attendee->full_name }}</p>
                                     <span class="att-code">{{ $attendee->ticket_code }}</span>
+
+                                    @if($isExtraPerson)
+                                        <div class="att-tags">
+                                            <span class="ep-tag ep-tag-blue">
+                                                <i class="fa-solid fa-user-plus" aria-hidden="true"></i>Guest
+                                            </span>
+                                        </div>
+                                        <div class="att-bib">
+                                            Guest of: {{ $sponsor ? $sponsor->full_name . ' (' . $sponsor->ticket_code . ')' : 'ID ' . $attendee->sponsor_attendee_id . ' (not in this list)' }}
+                                        </div>
+                                    @endif
+
+                                    @if($showGuestStatus && !$isExtraPerson)
+                                        <div class="att-tags">
+                                            @if($myGuests->isNotEmpty())
+                                                <span class="ep-tag ep-tag-green">
+                                                    <i class="fa-solid fa-user-check" aria-hidden="true"></i>Has guest ({{ $myGuests->count() }} of {{ (int) $event->extra_person_allowance }})
+                                                </span>
+                                            @else
+                                                <span class="ep-tag ep-tag-amber">
+                                                    <i class="fa-solid fa-user-clock" aria-hidden="true"></i>No guest yet
+                                                </span>
+                                            @endif
+                                        </div>
+                                        @if($myGuests->isNotEmpty())
+                                            <div class="att-bib">Guest: {{ $myGuests->map(fn ($g) => $g->full_name . ' (' . $g->ticket_code . ')')->implode(', ') }}</div>
+                                        @endif
+                                    @endif
 
                                     @if(!empty($attendee->bib_number))
                                         <div class="att-bib">BIB {{ $attendee->bib_number }}</div>
@@ -1268,10 +1345,12 @@ function confirmAttendeeDeletion(event, form) {
     const filterButtons = Array.prototype.slice.call(card.querySelectorAll('.ep-filter[data-category]'));
     const buyTypeButtons = Array.prototype.slice.call(card.querySelectorAll('.ep-filter[data-buytype]'));
 
+    const guestButtons = Array.prototype.slice.call(card.querySelectorAll('.ep-filter[data-guest]'));
+
     const STORE_KEY = 'ep-attendees-state-{{ $event->id }}';
     const RESTORE_KEY = 'ep-attendees-restore-{{ $event->id }}';
 
-    const state = { page: 1, size: 10, query: '', category: 'all', buyType: 'all' };
+    const state = { page: 1, size: 10, query: '', category: 'all', buyType: 'all', guest: 'all' };
 
     // After saving or deleting a runner, return to the same page.
     try {
@@ -1283,12 +1362,15 @@ function confirmAttendeeDeletion(event, form) {
             if (typeof saved.query === 'string') state.query = saved.query;
             if (typeof saved.category === 'string') state.category = saved.category;
             if (typeof saved.buyType === 'string') state.buyType = saved.buyType;
+            if (typeof saved.guest === 'string') state.guest = saved.guest;
         }
         sessionStorage.removeItem(RESTORE_KEY);
     } catch (e) {}
 
     // GROUP BUY: ignore a saved purchase-type filter when there are no group buy runners.
     if (!buyTypeButtons.length) state.buyType = 'all';
+
+    if (!guestButtons.length) state.guest = 'all';
 
     function saveState() {
         try { sessionStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
@@ -1301,7 +1383,8 @@ function confirmAttendeeDeletion(event, form) {
             const inCategory = state.category === 'all' || group.dataset.category === state.category;
             const inBuyType = state.buyType === 'all' || group.dataset.buytype === state.buyType;
             const inSearch = !query || group.dataset.search.indexOf(query) !== -1;
-            return inCategory && inBuyType && inSearch;
+            const inGuest = state.guest === 'all' || group.dataset.guest === state.guest;
+            return inCategory && inBuyType && inGuest && inSearch;
         });
     }
 
@@ -1370,6 +1453,10 @@ function confirmAttendeeDeletion(event, form) {
 
         buyTypeButtons.forEach(function (button) {
             button.classList.toggle('is-active', button.dataset.buytype === state.buyType);
+        });
+
+        guestButtons.forEach(function (button) {
+            button.classList.toggle('is-active', button.dataset.guest === state.guest);
         });
 
         // Info text
@@ -1466,11 +1553,20 @@ function confirmAttendeeDeletion(event, form) {
         });
     });
 
+    guestButtons.forEach(function (button) {
+        button.addEventListener('click', function () {
+            state.guest = button.dataset.guest;
+            state.page = 1;
+            render();
+        });
+    });
+
     document.getElementById('clearFilters').addEventListener('click', function () {
         searchInput.value = '';
         state.query = '';
         state.category = 'all';
         state.buyType = 'all';
+        state.guest = 'all';
         state.page = 1;
         render();
     });

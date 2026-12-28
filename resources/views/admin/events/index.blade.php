@@ -305,6 +305,8 @@
         .ep-stat { padding: 12px; gap: 10px; }
         .ep-btn-primary { width: 100%; justify-content: center; }
     }
+    .ep-table tr.ep-row { cursor: pointer; }
+    .ep-table tr.ep-row:hover { background: rgba(124, 58, 237, 0.06); }
 </style>
 
 @php
@@ -409,6 +411,7 @@
                         @endphp
 
                         <tr class="ep-row"
+                            data-href="{{ route('admin.events.attendees', $event) }}"
                             data-status="{{ $status }}"
                             data-name="{{ strtolower($event->title) }}"
                             data-search="{{ strtolower($event->title . ' ' . $event->location) }}"
@@ -502,6 +505,11 @@
                                     <a href="{{ route('admin.events.attendees', $event) }}" class="ep-btn">
                                         <i class="fa-solid fa-users"></i> Attendees
                                     </a>
+                                    <a href="{{ route('admin.events.extra-person', $event) }}"
+   class="ep-btn"
+   style="color:#7c3aed;">
+    <i class="fa-solid fa-user-plus"></i> Guest
+</a>
                                     <a href="{{ route('admin.events.edit', $event) }}" class="ep-btn edit">
                                         <i class="fa-solid fa-pen-to-square"></i> Edit
                                     </a>
@@ -638,6 +646,25 @@
             apply();
         });
     }
+
+    /* ---------- Click anywhere on an event to open its attendees ---------- */
+    function openRow(e) {
+        var row = e.target.closest('tr.ep-row');
+
+        // Buttons and links inside the row keep doing their own job.
+        if (!row || e.target.closest('a, button, input, select, label')) return;
+        // Don't leave the page while the admin is selecting text.
+        if (window.getSelection().toString()) return;
+
+        if (e.ctrlKey || e.metaKey || e.button === 1) {
+            window.open(row.dataset.href, '_blank');
+        } else {
+            window.location.href = row.dataset.href;
+        }
+    }
+
+    body.addEventListener('click', openRow);
+    body.addEventListener('auxclick', function (e) { if (e.button === 1) openRow(e); });
 
     /* ---------- Delete modal ---------- */
     var modal = document.getElementById('ep-delete-modal');

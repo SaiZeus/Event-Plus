@@ -1,6 +1,6 @@
 @extends('layouts.master')
 
-@section('title', 'Payment Confirmed - Order ' . $order->order_number)
+@section('title', __('Payment Confirmed - Order') . ' ' . $order->order_number)
 
 @push('styles')
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css" crossorigin="anonymous" referrerpolicy="no-referrer">
@@ -13,15 +13,39 @@
 
 @php
     $attendees = $order->attendees;
+
+    // Load attendee ticket information and Extra Person sponsor information.
+    $attendees->loadMissing([
+        'ticketCategory.event',
+        'sponsor',
+    ]);
+
     $attendeeTotal = $attendees->count();
     $isGroupBuy = $order->isGroupBuy();
+
+    $originalAttendees = $attendees->filter(
+        fn ($attendee) => $attendee->registration_type !== 'extra_person'
+    );
+
+    $extraPersonAttendees = $attendees->filter(
+        fn ($attendee) => $attendee->registration_type === 'extra_person'
+    );
+
+    $originalTotal = $originalAttendees->count();
+    $extraPersonTotal = $extraPersonAttendees->count();
 
     // Tickets can be downloaded only after every attendee has a ticket code.
     $ticketsReady = $attendees->isNotEmpty()
         && $attendees->every(fn ($attendee) => filled($attendee->ticket_code));
 
-    foreach ($attendees as $attendee) {
-        $attendee->loadMissing('ticketCategory.event');
+    if ($isGroupBuy) {
+        $registrationType = 'Group Buy';
+    } elseif ($extraPersonTotal > 0 && $originalTotal > 0) {
+        $registrationType = 'Original + Guest / Partner';
+    } elseif ($extraPersonTotal > 0) {
+        $registrationType = 'Guest / Partner';
+    } else {
+        $registrationType = 'Individual';
     }
 
     // Collect promo codes applied to attendees.
@@ -32,7 +56,7 @@
             $firstAttendee = $promoAttendees->first();
 
             return [
-                'code' => $firstAttendee->promoCode->code ?? 'Applied promo code',
+                'code' => $firstAttendee->promoCode->code ?? __('Applied promo code'),
                 'discount' => $promoAttendees->sum(
                     fn ($attendee) => (float) ($attendee->discount_amount ?? 0)
                 ),
@@ -46,22 +70,22 @@
     <header class="suc-hero">
         <div class="container">
 
-            <ol class="suc-steps" aria-label="Registration progress">
+            <ol class="suc-steps" aria-label="{{ __('Registration progress') }}">
                 <li class="is-done">
                     <span class="suc-steps__n"><i class="fas fa-check"></i></span>
-                    Tickets
+                    {{ __('Tickets') }}
                 </li>
                 <li class="is-done">
                     <span class="suc-steps__n"><i class="fas fa-check"></i></span>
-                    Participant details
+                    {{ __('Participant details') }}
                 </li>
                 <li class="is-done">
                     <span class="suc-steps__n"><i class="fas fa-check"></i></span>
-                    Waiver
+                    {{ __('Waiver') }}
                 </li>
                 <li class="is-done">
                     <span class="suc-steps__n"><i class="fas fa-check"></i></span>
-                    Payment
+                    {{ __('Payment') }}
                 </li>
             </ol>
 
@@ -74,16 +98,16 @@
 
                 <div>
                     <h1 class="suc-title">
-                        {{ $ticketsReady ? "You're all set" : 'Payment confirmed' }}
+                        {{ $ticketsReady ? __('You\'re all set') : __('Payment confirmed') }}
                     </h1>
 
                     <p class="suc-lead">
                         @if($ticketsReady)
-                            Your payment is confirmed and your registration is complete.
-                            {{ $attendeeTotal === 1 ? 'Your ticket is' : 'Your tickets are' }} ready to download.
+                            {{ __('Your payment is confirmed and your registration is complete.') }}
+                            {{ $attendeeTotal === 1 ? __('Your ticket is ready to download.') : __('Your tickets are ready to download.') }}
                         @else
-                            Your payment is confirmed and your registration is complete.
-                            Your tickets are being prepared. Please refresh this page shortly.
+                            {{ __('Your payment is confirmed and your registration is complete.') }}
+                            {{ __('Your tickets are being prepared. Please refresh this page shortly.') }}
                         @endif
                     </p>
                 </div>
@@ -119,7 +143,7 @@
             <div class="suc-grid">
 
                 {{-- RECEIPT --}}
-                <section class="suc-ticket" aria-label="Receipt">
+                <section class="suc-ticket" aria-label="{{ __('Receipt') }}">
 
                     <div class="suc-ticket__top">
 
@@ -131,58 +155,71 @@
 
                         <span class="suc-paid">
                             <i class="fas fa-check" aria-hidden="true"></i>
-                            Payment confirmed
+                            {{ __('Payment confirmed') }}
                         </span>
 
-                        <p class="suc-label">Total paid</p>
+                        <p class="suc-label">{{ __('Total paid') }}</p>
 
                         <p class="suc-amount">
-                            {{ number_format($order->total_amount, 2) }} <small>MMK</small>
+                            {{ number_format($order->total_amount, 2) }} <small>{{ __('MMK') }}</small>
                         </p>
 
                         <dl class="suc-rows">
 
                             <div>
-                                <dt>Order number</dt>
+                                <dt>{{ __('Order number') }}</dt>
                                 <dd class="suc-order">#{{ $order->order_number }}</dd>
                             </div>
 
                             <div>
-                                <dt>Attendees</dt>
+                                <dt>{{ __('Total attendees') }}</dt>
                                 <dd>
-                                    {{ $attendeeTotal }}
-                                    {{ $attendeeTotal === 1 ? 'attendee' : 'attendees' }}
+                                    {{ __($attendeeTotal === 1 ? ':count attendee' : ':count attendees', ['count' => $attendeeTotal]) }}
                                 </dd>
                             </div>
 
+                            @if($originalTotal > 0)
+                                <div>
+                                    <dt>{{ __('Original tickets') }}</dt>
+                                    <dd>{{ $originalTotal }}</dd>
+                                </div>
+                            @endif
+
+                            @if($extraPersonTotal > 0)
+                                <div>
+                                    <dt>{{ __('Guest / Partner tickets') }}</dt>
+                                    <dd>{{ $extraPersonTotal }}</dd>
+                                </div>
+                            @endif
+
                             <div>
-                                <dt>Registration type</dt>
-                                <dd>{{ $isGroupBuy ? 'Group Buy' : 'Individual' }}</dd>
+                                <dt>{{ __('Registration type') }}</dt>
+                                <dd>{{ __($registrationType) }}</dd>
                             </div>
 
                             @if($isGroupBuy)
 
                                 <div>
-                                    <dt>Group deal</dt>
-                                    <dd>{{ $order->group_buy_name ?: 'Group Buy' }}</dd>
+                                    <dt>{{ __('Group deal') }}</dt>
+                                    <dd>{{ $order->group_buy_name ?: __('Group Buy') }}</dd>
                                 </div>
 
                                 @if(filled($order->group_name))
                                     <div>
-                                        <dt>Group name</dt>
+                                        <dt>{{ __('Group name') }}</dt>
                                         <dd>{{ $order->group_name }}</dd>
                                     </div>
                                 @endif
 
                                 <div>
-                                    <dt>Group tickets</dt>
+                                    <dt>{{ __('Group tickets') }}</dt>
                                     <dd>{{ $order->group_buy_quantity }}</dd>
                                 </div>
 
                                 @if((float) $order->group_buy_discount > 0)
                                     <div>
-                                        <dt>Group Buy discount</dt>
-                                        <dd>- {{ number_format($order->group_buy_discount, 2) }} MMK</dd>
+                                        <dt>{{ __('Group Buy discount') }}</dt>
+                                        <dd>- {{ number_format($order->group_buy_discount, 2) }} {{ __('MMK') }}</dd>
                                     </div>
                                 @endif
 
@@ -191,14 +228,14 @@
                             @if($appliedPromos->isNotEmpty())
                                 @foreach($appliedPromos as $promo)
                                     <div>
-                                        <dt>Promo code</dt>
+                                        <dt>{{ __('Promo code') }}</dt>
                                         <dd>{{ $promo['code'] }}</dd>
                                     </div>
 
                                     @if($promo['discount'] > 0)
                                         <div>
-                                            <dt>Promo discount</dt>
-                                            <dd>- {{ number_format($promo['discount'], 2) }} MMK</dd>
+                                            <dt>{{ __('Promo discount') }}</dt>
+                                            <dd>- {{ number_format($promo['discount'], 2) }} {{ __('MMK') }}</dd>
                                         </div>
                                     @endif
                                 @endforeach
@@ -220,27 +257,27 @@
                             aria-disabled="{{ !$ticketsReady ? 'true' : 'false' }}"
                         >
                             <i class="fas fa-download" aria-hidden="true"></i>
-                            <span>{{ $attendeeTotal > 1 ? 'Download all tickets (ZIP)' : 'Download ticket' }}</span>
+                            <span>{{ $attendeeTotal > 1 ? __('Download all tickets (ZIP)') : __('Download ticket') }}</span>
                         </button>
 
                         <p class="suc-error" id="download-error" role="alert" hidden>
-                            We couldn't prepare your ticket. Please try again. If it keeps failing, contact the organiser with your order number.
+                            {{ __('We couldn\'t prepare your ticket. Please try again. If it keeps failing, contact the organiser with your order number.') }}
                         </p>
 
                         @if(!$ticketsReady)
                             <p class="suc-download-locked">
                                 <i class="fas fa-clock"></i>
-                                Your tickets are being prepared. Please refresh this page shortly.
+                                {{ __('Your tickets are being prepared. Please refresh this page shortly.') }}
                             </p>
                         @endif
 
                         <a href="{{ route('home') }}" class="suc-btn suc-btn--outline">
                             <i class="fas fa-home" aria-hidden="true"></i>
-                            <span>Return to home</span>
+                            <span>{{ __('Return to home') }}</span>
                         </a>
 
                         <p class="suc-note">
-                            Each ticket has its own QR code for check-in. Keep it safe and show it when asked.
+                            {{ __('Each ticket has its own QR code for check-in. Keep it safe and show it when asked.') }}
                         </p>
 
                     </div>
@@ -254,51 +291,151 @@
                     <section class="suc-card" aria-labelledby="suc-tickets-title">
 
                         <h2 class="suc-h" id="suc-tickets-title">
-                            {{ $attendeeTotal === 1 ? 'Your ticket' : 'Your tickets' }}
+                            {{ __('Your tickets') }}
                         </h2>
 
                         <ul class="suc-people">
 
-                            @foreach($attendees as $index => $attendee)
-                                <li>
+                            {{-- ORIGINAL ATTENDEES --}}
+                            @if($originalAttendees->isNotEmpty())
 
-                                    <span class="suc-people__icon" aria-hidden="true">
+                                <li class="suc-people__section">
+                                    <strong>
                                         <i class="fas fa-ticket-alt"></i>
-                                    </span>
+                                        {{ __('Original registrations') }}
+                                    </strong>
+                                    <span>{{ $originalTotal }}</span>
+                                </li>
 
-                                    <span class="suc-people__text">
-                                        <span class="suc-people__name">
-                                            {{ $attendee->full_name }}
+                                @foreach($originalAttendees as $index => $attendee)
+
+                                    <li>
+
+                                        <span class="suc-people__icon" aria-hidden="true">
+                                            <i class="fas fa-ticket-alt"></i>
                                         </span>
 
-                                        @if(filled($attendee->ticket_code))
-                                            <span class="suc-people__code">
-                                                {{ $attendee->ticket_code }}
+                                        <span class="suc-people__text">
+                                            <span class="suc-people__name">
+                                                {{ $attendee->full_name }}
                                             </span>
+
+                                            <span class="suc-people__type suc-people__type--original">
+                                                {{ __('Original registration') }}
+                                            </span>
+
+                                            @if(filled($attendee->ticket_code))
+                                                <span class="suc-people__code">
+                                                    {{ __('Ticket:') }} {{ $attendee->ticket_code }}
+                                                </span>
+                                            @endif
+
+                                            @if(filled($attendee->tshirt_size))
+                                                <span class="suc-people__code">
+                                                    {{ __('T-shirt:') }} {{ strtoupper($attendee->tshirt_size) }}
+                                                </span>
+                                            @endif
+                                        </span>
+
+                                        @if($attendeeTotal > 1)
+                                            <button
+                                                type="button"
+                                                class="suc-mini"
+                                                data-ticket-index="{{ $index }}"
+                                                aria-label="{{ __('Download ticket for :name', ['name' => $attendee->full_name]) }}"
+                                                {{ !$ticketsReady ? 'disabled' : '' }}
+                                            >
+                                                <i class="fas fa-download" aria-hidden="true"></i>
+                                                <span>{{ __('Download') }}</span>
+                                            </button>
                                         @endif
 
-                                        @if(filled($attendee->tshirt_size))
-                                            <span class="suc-people__code">
-                                                T-shirt: {{ strtoupper($attendee->tshirt_size) }}
-                                            </span>
-                                        @endif
-                                    </span>
+                                    </li>
 
-                                    @if($attendeeTotal > 1)
-                                        <button
-                                            type="button"
-                                            class="suc-mini"
-                                            data-ticket-index="{{ $index }}"
-                                            aria-label="Download ticket for {{ $attendee->full_name }}"
-                                            {{ !$ticketsReady ? 'disabled' : '' }}
-                                        >
-                                            <i class="fas fa-download" aria-hidden="true"></i>
-                                            <span>Download</span>
-                                        </button>
-                                    @endif
+                                @endforeach
 
+                            @endif
+
+                            {{-- EXTRA PERSON ATTENDEES --}}
+                            @if($extraPersonAttendees->isNotEmpty())
+
+                                <li class="suc-people__section suc-people__section--extra">
+                                    <strong>
+                                        <i class="fas fa-user-plus"></i>
+                                        {{ __('Guest / Partner registrations') }}
+                                    </strong>
+                                    <span>{{ $extraPersonTotal }}</span>
                                 </li>
-                            @endforeach
+
+                                @foreach($extraPersonAttendees as $index => $attendee)
+
+                                    <li class="suc-people__item--extra">
+
+                                        <span class="suc-people__icon suc-people__icon--extra" aria-hidden="true">
+                                            <i class="fas fa-user-plus"></i>
+                                        </span>
+
+                                        <span class="suc-people__text">
+
+                                            <span class="suc-people__name">
+                                                {{ $attendee->full_name }}
+                                            </span>
+
+                                            <span class="suc-people__type suc-people__type--extra">
+                                                {{ __('Guest / Partner') }}
+                                            </span>
+
+                                            @if(filled($attendee->ticket_code))
+                                                <span class="suc-people__code">
+                                                    {{ __('Ticket:') }} {{ $attendee->ticket_code }}
+                                                </span>
+                                            @endif
+
+                                            @if($attendee->sponsor)
+                                                <span class="suc-people__sponsor">
+                                                    <i class="fas fa-link"></i>
+                                                    {{ __('Guest / Partner of:') }}
+                                                    <strong>{{ $attendee->sponsor->full_name }}</strong>
+                                                </span>
+
+                                                @if(filled($attendee->sponsor->ticket_code))
+                                                    <span class="suc-people__code">
+                                                        {{ __('Original ticket:') }}
+                                                        {{ $attendee->sponsor->ticket_code }}
+                                                    </span>
+                                                @endif
+                                            @else
+                                                <span class="suc-people__sponsor suc-people__sponsor--missing">
+                                                    {{ __('Original ticket holder not available') }}
+                                                </span>
+                                            @endif
+
+                                            @if(filled($attendee->tshirt_size))
+                                                <span class="suc-people__code">
+                                                    {{ __('T-shirt:') }} {{ strtoupper($attendee->tshirt_size) }}
+                                                </span>
+                                            @endif
+
+                                        </span>
+
+                                        @if($attendeeTotal > 1)
+                                            <button
+                                                type="button"
+                                                class="suc-mini"
+                                                data-ticket-index="{{ $index }}"
+                                                aria-label="{{ __('Download ticket for :name', ['name' => $attendee->full_name]) }}"
+                                                {{ !$ticketsReady ? 'disabled' : '' }}
+                                            >
+                                                <i class="fas fa-download" aria-hidden="true"></i>
+                                                <span>{{ __('Download') }}</span>
+                                            </button>
+                                        @endif
+
+                                    </li>
+
+                                @endforeach
+
+                            @endif
 
                         </ul>
 
@@ -307,29 +444,27 @@
                     {{-- NEXT STEPS --}}
                     <section class="suc-card" aria-labelledby="suc-next-title">
 
-                        <h2 class="suc-h" id="suc-next-title">What to do next</h2>
+                        <h2 class="suc-h" id="suc-next-title">{{ __('What to do next') }}</h2>
 
                         <ol class="suc-how">
 
                             <li>
                                 <span class="suc-how__n" aria-hidden="true">1</span>
                                 <span>
-                                    Download {{ $attendeeTotal === 1 ? 'your ticket' : 'your tickets' }}
-                                    and save {{ $attendeeTotal === 1 ? 'it' : 'them' }} on your phone.
+                                    {{ $attendeeTotal === 1 ? __('Download your ticket and save it on your phone.') : __('Download your tickets and save them on your phone.') }}
                                 </span>
                             </li>
 
                             <li>
                                 <span class="suc-how__n" aria-hidden="true">2</span>
                                 <span>
-                                    Bring {{ $attendeeTotal === 1 ? 'it' : 'them' }}
-                                    to the event, on your phone or printed.
+                                    {{ $attendeeTotal === 1 ? __('Bring it to the event, on your phone or printed.') : __('Bring them to the event, on your phone or printed.') }}
                                 </span>
                             </li>
 
                             <li>
                                 <span class="suc-how__n" aria-hidden="true">3</span>
-                                <span>Show the QR code at check-in.</span>
+                                <span>{{ __('Show the QR code at check-in.') }}</span>
                             </li>
 
                         </ol>
@@ -353,8 +488,6 @@
     @foreach($attendees as $index => $attendee)
 
         @php
-            $attendee->loadMissing('ticketCategory.event');
-
             $category = $attendee->ticketCategory;
             $ticketEvent = $category?->event ?? $order->event;
 
@@ -914,6 +1047,35 @@
     border-radius: 16px;
 }
 
+.suc-people .suc-people__section {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 0.35rem;
+    padding: 0.7rem 0.9rem;
+    border: 0;
+    border-radius: 12px;
+    background: #f3edfc;
+    color: var(--suc-ink);
+    font-size: 0.9rem;
+}
+
+.suc-people__section strong {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+}
+
+.suc-people__section > span {
+    font-weight: 800;
+}
+
+.suc-people .suc-people__section--extra {
+    margin-top: 0.65rem;
+    background: #fff1f7;
+    color: #9d174d;
+}
+
 .suc-people__icon {
     display: grid;
     flex: none;
@@ -923,6 +1085,11 @@
     border-radius: 12px;
     background: #f3edfc;
     color: var(--suc-pink);
+}
+
+.suc-people__icon--extra {
+    background: #fff1f7;
+    color: #be185d;
 }
 
 .suc-people__text {
@@ -942,6 +1109,42 @@
     font-size: 0.875rem;
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
+}
+
+.suc-people__type {
+    display: inline-flex;
+    align-self: flex-start;
+    margin: 0.2rem 0 0.3rem;
+    padding: 0.2rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 800;
+}
+
+.suc-people__type--original {
+    background: #f3edfc;
+    color: #6d28d9;
+}
+
+.suc-people__type--extra {
+    background: #fff1f7;
+    color: #be185d;
+}
+
+.suc-people__sponsor {
+    margin-top: 0.35rem;
+    color: #6b3560;
+    font-size: 0.82rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.suc-people__sponsor i {
+    margin-right: 0.25rem;
+}
+
+.suc-people__sponsor--missing {
+    color: #9f1239;
 }
 
 .suc-mini {
@@ -1219,7 +1422,7 @@ document.addEventListener('DOMContentLoaded', function () {
             setBusy(true);
 
             btn.innerHTML =
-                '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>Preparing…</span>';
+                '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i><span>' + @json(__('Preparing…')) + '</span>';
 
             try {
                 const result = await buildPdf(index);
@@ -1252,7 +1455,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 downloadBtn.innerHTML =
                     '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>' +
-                    '<span>Generating ticket PDF…</span>';
+                    '<span>' + @json(__('Generating ticket PDF…')) + '</span>';
 
                 const result = await buildPdf(0);
                 result.pdf.save(result.filename);
@@ -1266,7 +1469,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                     downloadBtn.innerHTML =
                         '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>' +
-                        '<span>Packing PDF (' + (i + 1) + '/' + attendeeCount + ')…</span>';
+                        '<span>' + @json(__('Packing PDF')) + ' (' + (i + 1) + '/' + attendeeCount + ')…</span>';
 
                     const result = await buildPdf(i);
 
@@ -1283,7 +1486,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 downloadBtn.innerHTML =
                     '<i class="fas fa-spinner fa-spin" aria-hidden="true"></i>' +
-                    '<span>Compiling ZIP…</span>';
+                    '<span>' + @json(__('Compiling ZIP…')) + '</span>';
 
                 const content = await zip.generateAsync({ type: 'blob' });
 

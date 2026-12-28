@@ -1,6 +1,6 @@
 @extends('layouts.master')
 
-@section('title', 'Race Guide - ' . $event->title)
+@section('title', __('Race Guide') . ' - ' . $event->title)
 
 @section('content')
 
@@ -15,7 +15,7 @@
 
     $firstLang  = $hasEn ? 'en' : 'mm';
     $firstUrl   = $hasEn ? $enUrl : $mmUrl;
-    $firstLabel = $hasEn ? 'English guide' : 'Burmese guide';
+    $firstLabel = $hasEn ? __('English guide') : __('Burmese guide');
 @endphp
 
 <div class="rg">
@@ -28,46 +28,46 @@
 
         <div class="container">
 
-            <ol class="rg-steps" aria-label="Registration progress">
+            <ol class="rg-steps" aria-label="{{ __('Registration progress') }}">
 
                 <li class="is-done">
                     <span class="rg-steps__n" aria-hidden="true"><i class="fas fa-check"></i></span>
-                    Tickets
+                    {{ __('Tickets') }}
                 </li>
 
                 <li class="is-done">
                     <span class="rg-steps__n" aria-hidden="true"><i class="fas fa-check"></i></span>
-                    Participant details
+                    {{ __('Participant details') }}
                 </li>
 
                 <li class="is-done">
                     <span class="rg-steps__n" aria-hidden="true"><i class="fas fa-check"></i></span>
-                    Waiver
+                    {{ __('Waiver') }}
                 </li>
 
                 <li class="is-current" aria-current="step">
                     <span class="rg-steps__n" aria-hidden="true">4</span>
-                    {{ $hasGuide ? 'Race guide' : 'Payment' }}
+                    {{ $hasGuide ? __('Race guide') : __('Payment') }}
                 </li>
 
             </ol>
 
             @if($hasGuide)
 
-                <h1 class="rg-title">Read the race guide</h1>
+                <h1 class="rg-title">{{ __('Read the race guide') }}</h1>
 
                 <p class="rg-lead">
-                    Everything you need to know before race day for <strong>{{ $event->title }}</strong>.
-                    Read it through, then confirm to continue to payment.
+                    {!! __('Everything you need to know before race day for :title.', ['title' => '<strong>' . e($event->title) . '</strong>']) !!}
+                    {{ __('Read it through, then confirm to continue to payment.') }}
                 </p>
 
             @else
 
-                <h1 class="rg-title">You're ready for payment</h1>
+                <h1 class="rg-title">{{ __('You\'re ready for payment') }}</h1>
 
                 <p class="rg-lead">
-                    There's no race guide to read for <strong>{{ $event->title }}</strong>.
-                    Continue whenever you're ready.
+                    {!! __('There\'s no race guide to read for :title.', ['title' => '<strong>' . e($event->title) . '</strong>']) !!}
+                    {{ __('Continue whenever you\'re ready.') }}
                 </p>
 
             @endif
@@ -96,13 +96,13 @@
                     <div class="rg-head">
 
                         <div>
-                            <h2 class="rg-h">Official race guide</h2>
+                            <h2 class="rg-h">{{ __('Official race guide') }}</h2>
                             <p class="rg-sub">{{ $event->title }}</p>
                         </div>
 
                         @if($hasBoth)
 
-                            <div class="rg-tabs" role="tablist" aria-label="Guide language">
+                            <div class="rg-tabs" role="tablist" aria-label="{{ __('Guide language') }}">
 
                                 <button
                                     type="button"
@@ -113,7 +113,7 @@
                                     aria-controls="pdf-frame-en"
                                 >
                                     <i class="fas fa-globe" aria-hidden="true"></i>
-                                    <span>English</span>
+                                    <span>{{ __('English') }}</span>
                                 </button>
 
                                 <button
@@ -126,7 +126,7 @@
                                     tabindex="-1"
                                 >
                                     <i class="fas fa-language" aria-hidden="true"></i>
-                                    <span>Burmese</span>
+                                    <span>{{ __('Burmese') }}</span>
                                 </button>
 
                             </div>
@@ -135,7 +135,7 @@
 
                             <span class="rg-lang">
                                 <i class="fas fa-language" aria-hidden="true"></i>
-                                {{ $hasEn ? 'English' : 'Burmese' }}
+                                {{ $hasEn ? __('English') : __('Burmese') }}
                             </span>
 
                         @endif
@@ -162,7 +162,7 @@
                             rel="noopener"
                         >
                             <i class="fas fa-external-link-alt" aria-hidden="true"></i>
-                            <span>Open in new tab</span>
+                            <span>{{ __('Open in new tab') }}</span>
                         </a>
 
                     </div>
@@ -177,7 +177,7 @@
                         @if($hasEn)
                             <iframe
                                 id="pdf-frame-en"
-                                title="English race guide"
+                                title="{{ __('English race guide') }}"
                                 data-url="{{ $enUrl }}"
                                 src="{{ $enUrl }}#toolbar=0&view=FitH"
                                 {{ $firstLang === 'en' ? '' : 'hidden' }}
@@ -187,7 +187,7 @@
                         @if($hasMm)
                             <iframe
                                 id="pdf-frame-mm"
-                                title="Burmese race guide"
+                                title="{{ __('Burmese race guide') }}"
                                 data-url="{{ $mmUrl }}"
                                 src="{{ $mmUrl }}#toolbar=0&view=FitH"
                                 {{ $firstLang === 'mm' ? '' : 'hidden' }}
@@ -197,8 +197,8 @@
                     </div>
 
                     <p class="rg-viewer-note">
-                        Can't see the guide, or it's hard to read on your phone? Use
-                        <strong>Open in new tab</strong> above.
+                        {{ __('Can\'t see the guide, or it\'s hard to read on your phone? Use') }}
+                        <strong>{{ __('Open in new tab') }}</strong> {{ __('above.') }}
                     </p>
 
                 @else
@@ -214,10 +214,9 @@
                         </span>
 
                         <div>
-                            <h2 class="rg-h">No race guide for this event</h2>
+                            <h2 class="rg-h">{{ __('No race guide for this event') }}</h2>
                             <p class="rg-sub">
-                                The organiser hasn't added one, so there's nothing more to read.
-                                Check your details are right, then continue to payment.
+                                {{ __('The organiser hasn\'t added one, so there\'s nothing more to read. Check your details are right, then continue to payment.') }}
                             </p>
                         </div>
 
@@ -243,6 +242,13 @@
 @if(!empty($groupBuyId))
     <input type="hidden" name="group_buy_id" value="{{ $groupBuyId }}">
     <input type="hidden" name="group_name" value="{{ $groupName ?? '' }}">
+
+    {{-- EXTRA PERSON: keep the sponsor details; checkout verifies them again --}}
+    @if(in_array(request('registration_type'), ['extra_person', 'bundle'], true))
+        <input type="hidden" name="registration_type" value="{{ request('registration_type') }}">
+        <input type="hidden" name="sponsor_attendee_id" value="{{ request('sponsor_attendee_id') }}">
+        <input type="hidden" name="sponsor_nrc_passport" value="{{ request('sponsor_nrc_passport') }}">
+    @endif
 @endif
 
                     {{-- ATTENDEE DATA (UNCHANGED) --}}
@@ -275,8 +281,7 @@
                                 >
 
                                 <label class="form-check-label" for="check-read-guide">
-                                    I have read, understood and agree to follow all instructions in the
-                                    official race guide.
+                                    {{ __('I have read, understood and agree to follow all instructions in the official race guide.') }}
                                 </label>
 
                             </div>
@@ -291,14 +296,14 @@
                                 id="btn-proceed"
                                 @if($hasGuide) aria-describedby="rg-hint" disabled @endif
                             >
-                                <span>Proceed to payment</span>
+                                <span>{{ __('Proceed to payment') }}</span>
                                 <i class="fas fa-chevron-right" aria-hidden="true"></i>
                             </button>
 
                         </div>
 
                         @if($hasGuide)
-                            <p class="rg-hint" id="rg-hint">Tick the box above to continue.</p>
+                            <p class="rg-hint" id="rg-hint">{{ __('Tick the box above to continue.') }}</p>
                         @endif
 
                     </div>
@@ -834,7 +839,7 @@ document.addEventListener('DOMContentLoaded', function () {
         mm: document.getElementById('tab-mm')
     };
 
-    const labels = { en: 'English guide', mm: 'Burmese guide' };
+    const labels = { en: @json(__('English guide')), mm: @json(__('Burmese guide')) };
 
     const openLink = document.getElementById('rg-open');
     const nowLabel = document.getElementById('rg-now');
@@ -910,7 +915,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (form) {
         form.addEventListener('submit', function () {
             btn.disabled = true;
-            if (label) label.textContent = 'Please wait…';
+            if (label) label.textContent = @json(__('Please wait…'));
         });
     }
 

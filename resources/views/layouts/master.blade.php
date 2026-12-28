@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="{{ app()->getLocale() }}">
 
 <head>
 
@@ -7,7 +7,7 @@
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>@yield('title', 'Event Ticketing')</title>
+    <title>@yield('title', __('Event Ticketing'))</title>
 
     <link rel="shortcut icon"
           type="image/x-icon"
@@ -34,6 +34,23 @@
           href="{{ asset('assets/eventen/icons/font-awesome.min.css') }}">
 
     @stack('styles')
+
+    {{-- Burmese font, loaded only when Burmese is selected --}}
+    @if (app()->getLocale() === 'my')
+        <link rel="stylesheet"
+              href="https://fonts.googleapis.com/css2?family=Noto+Sans+Myanmar:wght@400;600;700&display=swap">
+
+        <style>
+            html[lang="my"] body,
+            html[lang="my"] body *:not(i):not([class*="fa-"]) {
+                font-family: 'Noto Sans Myanmar', sans-serif !important;
+            }
+
+            html[lang="my"] body {
+                line-height: 1.8;
+            }
+        </style>
+    @endif
 
 </head>
 

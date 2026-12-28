@@ -273,6 +273,12 @@
                 <i class="fa-solid fa-calendar-days"></i><span>Manage Events</span>
             </a>
 
+            <a href="{{ route('admin.lucky-draws.index') }}"
+               class="adm-link {{ request()->routeIs('admin.lucky-draws.*') ? 'active' : '' }}"
+               data-tip="Lucky Draws">
+                <i class="fa-solid fa-gift"></i><span>Lucky Draws</span>
+            </a>
+
             {{-- Super admin only --}}
             @if($isSuper)
                 <a href="{{ route('admin.admins.index') }}"

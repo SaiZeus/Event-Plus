@@ -24,6 +24,10 @@ trait BuildsAttendeeReport
     /** Cache of order id => [attendee id => net ticket price], used to share a group discount. */
     protected array $orderNetCache = [];
 
+    /** Cache of sponsor id => Attendee (or null), and of order id => Extra Person unit price. */
+    protected array $sponsorCache = [];
+    protected array $extraPriceCache = [];
+
     /* =========================================================
        LOOK
     ========================================================= */
@@ -69,6 +73,10 @@ trait BuildsAttendeeReport
             'father'          => ['Father Name', 24],
             'bib'             => ['BIB', 14],
             'category'        => ['Category', 22],
+
+            'type'            => ['Type', 14],
+            'sponsor_name'    => ['Sponsor Name', 26],
+            'sponsor_code'    => ['Sponsor Reg Code', 16],
 
             'promo_code'      => ['Promo Code', 18],
             'promo_value'     => ['Promo Value', 14],
@@ -166,8 +174,53 @@ trait BuildsAttendeeReport
        MONEY  (same rules as CheckoutController)
     ========================================================= */
 
+    protected function isExtra(Attendee $attendee): bool
+    {
+        return $attendee->registration_type === 'extra_person';
+    }
+
+    protected function sponsorOf(Attendee $attendee): ?Attendee
+    {
+        $id = $attendee->sponsor_attendee_id;
+
+        if (! $this->isExtra($attendee) || ! $id) {
+            return null;
+        }
+
+        if (! array_key_exists($id, $this->sponsorCache)) {
+            $this->sponsorCache[$id] = Attendee::find($id);
+        }
+
+        return $this->sponsorCache[$id];
+    }
+
+    /**
+     * What was charged per Extra Person at the time of the order.
+     * Extra Person orders have one flat price and no discounts, so the
+     * order total is shared equally. A later price change does not affect it.
+     */
+    protected function extraPersonPrice(Attendee $attendee): float
+    {
+        $order = $attendee->order;
+
+        if (! $order) {
+            return 0.0;
+        }
+
+        if (! isset($this->extraPriceCache[$order->id])) {
+            $this->extraPriceCache[$order->id] =
+                (float) $order->total_amount / max(1, $order->attendees()->count());
+        }
+
+        return $this->extraPriceCache[$order->id];
+    }
+
     protected function ticketPrice(Attendee $attendee): float
     {
+        if ($this->isExtra($attendee)) {
+            return $this->extraPersonPrice($attendee);
+        }
+
         $category = $attendee->ticketCategory;
 
         if (! $category) {
@@ -338,12 +391,18 @@ trait BuildsAttendeeReport
         $hasMedical = strtolower((string) $attendee->has_medical_condition) === 'yes';
         $hasItra    = strtolower((string) $attendee->itra) === 'yes';
 
+        $sponsor = $this->sponsorOf($attendee);
+
         return [
             (string) ($attendee->ticket_code ?? ''),
             (string) ($attendee->full_name ?? ''),
             (string) ($attendee->father_name ?? ''),
             (string) ($attendee->bib_number ?? $attendee->bib_name ?? ''),
             (string) (optional($attendee->ticketCategory)->name ?? ''),
+
+            $this->isExtra($attendee) ? 'Extra Person' : 'Original',
+            (string) ($sponsor->full_name ?? ''),
+            (string) ($sponsor->ticket_code ?? ''),
 
             $promoCode,
             $promoValue,
@@ -585,6 +644,7 @@ trait BuildsAttendeeReport
         $firstData = $dataRow;
         $groupRows = [];
         $medicalRows = [];
+        $extraRows = [];
 
         foreach ($attendees as $index => $attendee) {
             $i = 1;
@@ -605,6 +665,10 @@ trait BuildsAttendeeReport
 
             if (strtolower((string) $attendee->has_medical_condition) === 'yes') {
                 $medicalRows[] = $dataRow;
+            }
+
+            if ($this->isExtra($attendee)) {
+                $extraRows[] = $dataRow;
             }
 
             if ($index % 2 === 1) {
@@ -635,7 +699,7 @@ trait BuildsAttendeeReport
             $sheet->getStyle($range('name'))->getFont()->setBold(true)->setSize(10);
 
             // Short values read better centred
-            foreach (['bib', 'promo_value', 'group_qty', 'gender', 'dob', 'tshirt', 'blood', 'medical', 'itra', 'nrc'] as $key) {
+            foreach (['bib', 'type', 'sponsor_code', 'promo_value', 'group_qty', 'gender', 'dob', 'tshirt', 'blood', 'medical', 'itra', 'nrc'] as $key) {
                 $sheet->getStyle($range($key))->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
             }
 
@@ -654,6 +718,14 @@ trait BuildsAttendeeReport
                 $sheet->getStyle($L('group_deal') . $r . ':' . $L('group_discount') . $r)->applyFromArray([
                     'fill' => $this->solid($c['amber_soft']),
                     'font' => ['bold' => true, 'color' => ['argb' => $c['amber_text']]],
+                ]);
+            }
+
+            // Extra Persons stand out in the Type and Sponsor columns
+            foreach ($extraRows as $r) {
+                $sheet->getStyle($L('type') . $r . ':' . $L('sponsor_code') . $r)->applyFromArray([
+                    'fill' => $this->solid($c['indigo_soft']),
+                    'font' => ['bold' => true, 'color' => ['argb' => $c['indigo_text']]],
                 ]);
             }
 

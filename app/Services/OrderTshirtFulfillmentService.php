@@ -720,6 +720,15 @@ class OrderTshirtFulfillmentService
                     continue;
                 }
 
+                // Extra Person without a T-shirt field needs no stock.
+                if ($this->extraPersonWithoutTshirt($attendee, $event)) {
+                    $attendee->update([
+                        'tshirt_fulfillment_status' => 'not_required',
+                    ]);
+
+                    continue;
+                }
+
                 $size = strtoupper(trim((string) $attendee->tshirt_size));
 
                 $availableSizes = collect($event->tshirt_sizes ?? [])
@@ -760,6 +769,20 @@ class OrderTshirtFulfillmentService
     }
 
     /**
+     * Extra Person attendees need a T-shirt only when the event's
+     * Extra Person form enables tshirt_size.
+     */
+    private function extraPersonWithoutTshirt(Attendee $attendee, $event): bool
+    {
+        return $attendee->registration_type === 'extra_person'
+            && ! in_array(
+                'tshirt_size',
+                $event->extra_person_enabled_fields ?? [],
+                true
+            );
+    }
+
+    /**
      * Build expected stock groups from attendees.
      */
     private function buildExpectedGroups($attendees): array
@@ -772,6 +795,11 @@ class OrderTshirtFulfillmentService
             $event = $attendee->ticketCategory?->event;
 
             if (! $event || ! $event->enable_tshirt) {
+                $notRequired[] = $attendee;
+                continue;
+            }
+
+            if ($this->extraPersonWithoutTshirt($attendee, $event)) {
                 $notRequired[] = $attendee;
                 continue;
             }

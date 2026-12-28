@@ -677,6 +677,8 @@
                                 <button type="button" id="add_custom_tshirt_btn" class="ce-btn ce-btn-soft"><i class="fa-solid fa-plus" aria-hidden="true"></i> Add</button>
                             </div>
 
+                            @include('admin.events.partials.tshirt-size-chart', ['chart' => null])
+
                             <fieldset class="ce-radio-group" style="margin-top:18px;">
                                 <legend>Inventory type</legend>
                                 <label class="ce-radio">

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Event;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use App\Models\Attendee;
 
 class EventController extends Controller
 {
@@ -33,6 +34,39 @@ class EventController extends Controller
 
     public function show(Event $event)
     {
+        // A failed Extra Person checkout comes back here: send it to its own page.
+        if (in_array(old('registration_type'), ['extra_person', 'bundle'], true) && $event->extra_person_enabled) {
+            session()->reflash();
+
+            return redirect()->route('deals.show', $event);
+        }
+
+        return $this->registrationView($event, 'events.show');
+    }
+
+    /**
+     * Deals: events that have Extra Person switched on.
+     */
+    public function deals()
+    {
+        $events = Event::where('extra_person_enabled', true)
+            ->whereIn('status', ['live', 'upcoming'])
+            ->orderBy('status') // "live" sorts before "upcoming"
+            ->orderBy('event_date')
+            ->get();
+
+        return view('events.deals', compact('events'));
+    }
+
+    public function extraPerson(Event $event)
+    {
+        abort_unless($event->extra_person_enabled, 404);
+
+        return $this->registrationView($event, 'events.extra_person');
+    }
+
+    private function registrationView(Event $event, string $view)
+    {
         // Load T-shirt stock together with the event so the registration page
         // can display the correct stock for shared or category-specific inventory.
         $event->load([
@@ -43,12 +77,36 @@ class EventController extends Controller
             'groupBuys' => fn ($query) => $query->where('is_active', true)->orderBy('quantity'),
         ]);
 
-        $totalTicketsSold = $event->ticketCategories->sum('tickets_sold');
-        
-        // Calculate remaining overall event capacity
+        /*
+         * Calculate overall capacity independently from category tickets_sold.
+         * Extra Person registrations can count toward overall capacity even when
+         * they are excluded from category capacity.
+         *
+         * Only paid-equivalent registrations count as sold capacity here.
+         */
+        $totalTicketsSold = Attendee::query()
+            ->whereHas('order', function ($query) use ($event) {
+                $query->where('event_id', $event->id)
+                    ->whereIn('payment_status', ['paid', 'approved', 'completed']);
+            })
+            ->where(function ($query) use ($event) {
+                $query->where(function ($originalQuery) {
+                    $originalQuery->where('registration_type', 'original')
+                        ->orWhereNull('registration_type');
+                });
+
+                if ((bool) $event->extra_person_counts_overall_capacity) {
+                    $query->orWhere('registration_type', 'extra_person');
+                }
+            })
+            ->count();
+
         $overallCapacity = $event->overall_capacity;
-        $overallTicketsRemaining = $overallCapacity !== null ? max(0, $overallCapacity - $totalTicketsSold) : null;
-        $isEventSoldOut = $overallCapacity !== null && ($totalTicketsSold >= $overallCapacity);
+        $overallTicketsRemaining = $overallCapacity !== null
+            ? max(0, $overallCapacity - $totalTicketsSold)
+            : null;
+        $isEventSoldOut = $overallCapacity !== null
+            && $totalTicketsSold >= $overallCapacity;
 
         // GROUP BUY: build the deals the page can safely show.
         // A "selected categories" deal is dropped if none of its ticket types still exist.
@@ -79,7 +137,7 @@ class EventController extends Controller
             ];
         })->filter()->values();
 
-        return view('events.show', compact(
+        return view($view, compact(
             'event',
             'totalTicketsSold',
             'overallTicketsRemaining',
@@ -132,6 +190,9 @@ class EventController extends Controller
             $attendees[$index] = $data;
         }
 
+        // EXTRA PERSON: remember the sponsor details until checkout.
+        $this->rememberExtraPerson($request, $event, $attendees);
+
         return view('events.waiver', compact('event', 'attendees', 'promoCode', 'groupBuyId', 'groupName'));
     }
 
@@ -140,6 +201,8 @@ class EventController extends Controller
      */
     public function acceptWaiver(Request $request, Event $event)
     {
+        $this->restoreExtraPerson($request, $event);
+
         $attendees = $request->input('attendees', []);
         $promoCode = $request->input('promo_code');
 
@@ -186,6 +249,8 @@ class EventController extends Controller
      */
     public function acceptRaceGuide(Request $request, Event $event)
     {
+        $this->restoreExtraPerson($request, $event);
+
         $attendees = $request->input('attendees', []);
 
         if (empty($attendees)) {
@@ -195,4 +260,159 @@ class EventController extends Controller
 
         return app(CheckoutController::class)->process($request);
     }
+
+ 
+
+    /**
+     * Session key tied to this event and these participants, so another tab
+     * with a different registration cannot overwrite it.
+     */
+    private function extraPersonKey(Event $event, array $attendees): string
+    {
+        $documents = collect($attendees)
+            ->map(fn ($attendee) => mb_strtolower(
+                preg_replace('/\s+/u', '', (string) ($attendee['nrc_passport'] ?? ''))
+            ))
+            ->sort()
+            ->implode('|');
+
+        return "extra_person.{$event->id}." . sha1($documents);
+    }
+
+    private function rememberExtraPerson(Request $request, Event $event, array $attendees): void
+    {
+        $key = $this->extraPersonKey($event, $attendees);
+        $input = fn (string $name) => $request->input($name, session("_old_input.{$name}"));
+
+        $type = $input('registration_type');
+
+        if (! in_array($type, ['extra_person', 'bundle'], true)) {
+            session()->forget($key);
+
+            return;
+        }
+
+        session()->put($key, [
+            'registration_type'    => $type,
+            'sponsor_attendee_id'  => $input('sponsor_attendee_id'),
+            'sponsor_nrc_passport' => $input('sponsor_nrc_passport'),
+        ]);
+    }
+
+    // CheckoutController verifies the sponsor again, so these are only carried over.
+    private function restoreExtraPerson(Request $request, Event $event): void
+    {
+        $key = $this->extraPersonKey($event, $request->input('attendees', []));
+
+        if ($details = session($key)) {
+            $request->merge($details);
+        }
+    }
+
+/**
+ * Verify whether an original ticket holder can sponsor Extra Person registrations.
+ */
+public function verifyExtraPersonSponsor(Request $request, Event $event)
+{
+    if (!$event->extra_person_enabled) {
+        return response()->json([
+            'valid' => false,
+            'message' => 'Guest / Partner registration is not available for this event.',
+        ], 403);
+    }
+
+    $request->validate([
+        'nrc_passport' => ['required', 'string', 'max:100'],
+    ]);
+
+    // Use exactly the same normalization as CheckoutController.
+    $normalize = fn ($value) => mb_strtolower(
+        preg_replace('/\s+/u', '', trim((string) $value))
+    );
+
+    $nrc = $normalize($request->input('nrc_passport'));
+
+    // Find paid original attendees belonging to this event.
+    // Normalize in PHP so spaces, tabs and other whitespace are handled consistently.
+    $sponsor = Attendee::query()
+        ->with(['ticketCategory', 'order'])
+        ->where(function ($query) {
+            $query->where('registration_type', 'original')
+                ->orWhereNull('registration_type');
+        })
+        ->whereHas('order', function ($query) use ($event) {
+            $query->where('event_id', $event->id)
+                ->whereIn('payment_status', [
+                    'paid',
+                    'approved',
+                    'completed',
+                ]);
+        })
+        ->orderBy('id')
+        ->get()
+        ->first(function ($attendee) use ($normalize, $nrc) {
+            return $normalize($attendee->nrc_passport) === $nrc;
+        });
+
+    if (!$sponsor) {
+        return response()->json([
+            'valid' => false,
+            'message' => 'No paid original ticket was found for this NRC/passport in this event.',
+        ]);
+    }
+
+    $allowance = (int) $event->extra_person_allowance;
+
+    // Count paid Extra Person registrations and unexpired pending reservations.
+    $used = Attendee::query()
+        ->where('sponsor_attendee_id', $sponsor->id)
+        ->where('registration_type', 'extra_person')
+        ->whereHas('order', function ($query) {
+            $query->where(function ($statusQuery) {
+                $statusQuery
+                    ->whereIn('payment_status', [
+                        'paid',
+                        'approved',
+                        'completed',
+                    ])
+                    ->orWhere(function ($pendingQuery) {
+                        $pendingQuery
+                            ->where('payment_status', 'pending')
+                            ->where(function ($expiryQuery) {
+                                $expiryQuery
+                                    ->whereNull('order_timeout_at')
+                                    ->orWhere('order_timeout_at', '>', now());
+                            });
+                    });
+            });
+        })
+        ->count();
+
+    $remaining = max(0, $allowance - $used);
+
+    if ($remaining < 1) {
+        return response()->json([
+            'valid' => false,
+            'message' => 'This original ticket has used all its Guest / Partner allowances.',
+            'allowance' => $allowance,
+            'used' => $used,
+            'remaining' => 0,
+        ]);
+    }
+
+    return response()->json([
+        'valid' => true,
+        'message' => 'Original ticket verified successfully.',
+        'sponsor_attendee_id' => $sponsor->id,
+        'sponsor_ticket_category_id' => $sponsor->ticket_category_id,
+        'allowance' => $allowance,
+        'used' => $used,
+        'remaining' => $remaining,
+        'extra_person_price' => (float) $event->extra_person_price,
+        'category_mode' => $event->extra_person_category_mode,
+        'enabled_fields' => $event->extra_person_enabled_fields ?? [],
+    ]);
+}
+
+
 }

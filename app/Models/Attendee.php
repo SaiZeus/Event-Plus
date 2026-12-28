@@ -37,7 +37,11 @@ class Attendee extends Model
         'experience',
         'ticket_uuid',
         'ticket_code',
-        'user_code'
+        'user_code',
+
+        // Extra Person fields
+        'registration_type',
+        'sponsor_attendee_id',
     ];
 
     public function order()
@@ -53,5 +57,28 @@ class Attendee extends Model
     public function promoCode()
     {
         return $this->belongsTo(PromoCode::class);
+    }
+
+    // Original attendee who sponsored this Extra Person
+    public function sponsor()
+    {
+        return $this->belongsTo(
+            Attendee::class,
+            'sponsor_attendee_id'
+        );
+    }
+
+    // Extra Person attendees sponsored by this original attendee
+    public function sponsoredAttendees()
+    {
+        return $this->hasMany(
+            Attendee::class,
+            'sponsor_attendee_id'
+        );
+    }
+
+    public function isExtraPerson(): bool
+    {
+        return $this->registration_type === 'extra_person';
     }
 }

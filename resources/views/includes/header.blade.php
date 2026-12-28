@@ -12,10 +12,10 @@ EVENT PLUS HEADER
 
         <div class="container">
 
-            <nav class="eh__nav" aria-label="Main">
+            <nav class="eh__nav" aria-label="{{ __('Main') }}">
 
                 {{-- LOGO --}}
-                <a href="{{ url('/') }}" class="eh__brand" aria-label="Event Plus home">
+                <a href="{{ url('/') }}" class="eh__brand" aria-label="{{ __('Event Plus home') }}">
 
                     <img
                         src="{{ asset('assets/img/logo/Eventplus.png') }}"
@@ -36,15 +36,42 @@ EVENT PLUS HEADER
                             @if($isHome) aria-current="page" @endif
                         >
                             <i class="fas fa-home" aria-hidden="true"></i>
-                            <span>Home</span>
+                            <span>{{ __('Home') }}</span>
                         </a>
                     </li>
 
                     <li>
                         <a href="{{ url('/') }}#events-section" class="eh__link">
                             <i class="fas fa-calendar-alt" aria-hidden="true"></i>
-                            <span>Events</span>
+                            <span>{{ __('Events') }}</span>
                         </a>
+                    </li>
+
+                    <li>
+                        <a
+                            href="{{ route('deals.index') }}"
+                            class="eh__link {{ request()->routeIs('deals.*') ? 'is-active' : '' }}"
+                            @if(request()->routeIs('deals.*')) aria-current="page" @endif
+                        >
+                            <i class="fas fa-tags" aria-hidden="true"></i>
+                            <span>{{ __('Deals') }}</span>
+                        </a>
+                    </li>
+
+                    <li>
+                        <a href="{{ route('lucky-draw.index') }}"
+                           class="eh__link {{ request()->routeIs('lucky-draw.*') ? 'is-active' : '' }}">
+                            <i class="fas fa-gift" aria-hidden="true"></i>
+                            <span>{{ __('Lucky Draw') }}</span>
+                        </a>
+                    </li>
+
+                    {{-- LANGUAGE --}}
+                    <li class="eh__lang">
+                        <a href="{{ route('lang', 'en') }}"
+                           class="{{ app()->getLocale() === 'en' ? 'is-active' : '' }}">EN</a>
+                        <a href="{{ route('lang', 'my') }}"
+                           class="{{ app()->getLocale() === 'my' ? 'is-active' : '' }}">မြန်မာ</a>
                     </li>
 
                 </ul>
@@ -171,6 +198,31 @@ EVENT PLUS HEADER STYLE
         outline-offset: 3px;
     }
 
+    /* ---------- Language switch ---------- */
+
+    .eh__lang {
+        display: flex;
+        gap: 2px;
+        padding: 3px;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+        border-radius: 999px;
+    }
+
+    .eh__lang a {
+        padding: 0.35rem 0.65rem;
+        border-radius: 999px;
+        color: #fff;
+        font-size: 0.82rem;
+        font-weight: 600;
+        line-height: 1.4;
+        text-decoration: none;
+    }
+
+    .eh__lang a.is-active {
+        background: #fff;
+        color: #17122b;
+    }
+
     /* ---------- Small screens ---------- */
 
     @media (max-width: 575px) {
@@ -190,7 +242,7 @@ EVENT PLUS HEADER STYLE
 
     }
 
-    @media (max-width: 360px) {
+    @media (max-width: 480px) {
 
         /* Icons only on very narrow phones */
         .eh__link span {
@@ -208,6 +260,14 @@ EVENT PLUS HEADER STYLE
 
     }
 
+    /* Room for the extra link on small phones */
+    @media (max-width: 420px) {
+        .eh__links { gap: 2px; }
+        .eh__link { padding: 0.6rem 0.55rem; }
+        .header-logo-img { height: 34px; }
+        .eh__lang a { padding: 0.35rem 0.45rem; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
 
         .eh__link {
@@ -223,6 +283,8 @@ EVENT PLUS HEADER STYLE
        the very top need room underneath it.
     ========================================================= */
 
+    body .ld-hero,
+    body .dl-hero,
     body .ev-hero,
     body .ww-hero,
     body .rg-hero,

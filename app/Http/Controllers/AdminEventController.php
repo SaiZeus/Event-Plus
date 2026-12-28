@@ -77,7 +77,10 @@ class AdminEventController extends Controller
 
                 // T-Shirt Sizes and inventory
                 'tshirt_sizes' => 'nullable|array',
-                'tshirt_sizes.*' => 'string|in:XS,S,M,L,XL,2XL,3XL,4XL,5XL',
+                'tshirt_sizes.*' => 'string|max:10',
+            'tshirt_size_unit' => 'nullable|in:in,cm',
+            'tshirt_measurements' => 'nullable|array',
+            'tshirt_measurements.*.*' => 'nullable|numeric|min:0|max:500',
                 'enable_tshirt' => 'nullable|boolean',
                 'tshirt_inventory_mode' => 'nullable|in:shared,separate',
                 'tshirt_stock_shared' => 'nullable|array',
@@ -230,6 +233,7 @@ class AdminEventController extends Controller
 
                     'enabled_fields' => $request->input('enabled_fields', []),
                     'tshirt_sizes' => $request->input('tshirt_sizes', []),
+                    'tshirt_size_chart' => $this->buildTshirtSizeChart($request),
                     'enable_tshirt' => $request->boolean('enable_tshirt'),
                     'tshirt_inventory_mode' => $request->input('tshirt_inventory_mode', 'shared'),
 
@@ -419,7 +423,10 @@ class AdminEventController extends Controller
 
             // T-Shirt Sizes and inventory
             'tshirt_sizes' => 'nullable|array',
-            'tshirt_sizes.*' => 'string|in:XS,S,M,L,XL,2XL,3XL,4XL,5XL',
+            'tshirt_sizes.*' => 'string|max:10',
+            'tshirt_size_unit' => 'nullable|in:in,cm',
+            'tshirt_measurements' => 'nullable|array',
+            'tshirt_measurements.*.*' => 'nullable|numeric|min:0|max:500',
             'enable_tshirt' => 'nullable|boolean',
             'tshirt_inventory_mode' => 'nullable|in:shared,separate',
             'tshirt_stock_shared' => 'nullable|array',
@@ -703,6 +710,7 @@ class AdminEventController extends Controller
 
                 'enabled_fields' => $request->input('enabled_fields', []),
                 'tshirt_sizes' => $request->input('tshirt_sizes', []),
+                'tshirt_size_chart' => $this->buildTshirtSizeChart($request),
                 'enable_tshirt' => $request->boolean('enable_tshirt'),
                 'tshirt_inventory_mode' => $request->input('tshirt_inventory_mode', 'shared'),
 
@@ -970,6 +978,35 @@ class AdminEventController extends Controller
      * Validate T-shirt settings and require a stock quantity for every
      * configured size when T-shirt selection is enabled.
      */
+    /**
+     * Keep measurements only for selected sizes that have at least one number.
+     */
+    private function buildTshirtSizeChart(Request $request): ?array
+    {
+        $input = (array) $request->input('tshirt_measurements', []);
+        $sizes = [];
+
+        foreach ((array) $request->input('tshirt_sizes', []) as $size) {
+            $row = [];
+
+            foreach (['length', 'chest', 'shoulder'] as $part) {
+                $value = $input[$size][$part] ?? null;
+
+                if (is_numeric($value) && $value > 0) {
+                    $row[$part] = (float) $value;
+                }
+            }
+
+            if ($row) {
+                $sizes[$size] = $row;
+            }
+        }
+
+        return $sizes
+            ? ['unit' => $request->input('tshirt_size_unit', 'in'), 'sizes' => $sizes]
+            : null;
+    }
+
     private function validateTshirtInventoryInput(Request $request): void
     {
         if (!$request->boolean('enable_tshirt')) {
@@ -1587,6 +1624,13 @@ private function syncGroupBuys(
                     ? ($category->foreign_price ?? $category->local_price ?? 0)
                     : ($category->local_price ?? 0);
 
+                // Extra Persons paid one flat price each, not the category price.
+                $isExtraPerson = $attendee->registration_type === 'extra_person';
+
+                if ($isExtraPerson) {
+                    $ticketPrice = (float) $order->total_amount / max(1, $order->attendees()->count());
+                }
+
                 $newTotal = max(
                     0,
                     (float) $order->total_amount - (float) $ticketPrice
@@ -1599,7 +1643,8 @@ private function syncGroupBuys(
                 // Delete attendee first.
                 $attendee->delete();
 
-                if (!$hasOtherAttendees || $newTotal <= 0) {
+                // A free Extra Person order must stay while it still has attendees.
+                if (!$hasOtherAttendees || (!$isExtraPerson && $newTotal <= 0)) {
                     $order->delete();
                 } else {
                     $order->update([
@@ -2229,4 +2274,123 @@ private function syncGroupBuys(
             ->route('admin.events.ticket-design', $event)
             ->with('success', 'Ticket design saved successfully.');
     }
+
+
+    /**
+     * Display Extra Person settings for an event.
+     */
+    public function extraPersonSettings(Event $event)
+    {
+        $availableFields = [
+            'father_name' => 'Father Name',
+            'viber' => 'Viber Number',
+            'emergency_contact' => 'Emergency Contact',
+            'nationality' => 'Nationality',
+            'country' => 'Country',
+            'gender' => 'Gender',
+            'date_of_birth' => 'Date of Birth',
+            'tshirt_size' => 'T-Shirt Size',
+            'blood_type' => 'Blood Type',
+            'has_medical_condition' => 'Medical Condition',
+            'medical_details' => 'Medical Details',
+            'itra' => 'ITRA',
+            'itra_details' => 'ITRA Details',
+            'address' => 'Address',
+            'experience' => 'Running Experience',
+        ];
+
+        $event->load('ticketCategories');
+
+        return view('admin.events.extra-person', compact(
+            'event',
+            'availableFields'
+        ));
+    }
+
+   /**
+ * Save Extra Person settings for an event.
+ */
+public function updateExtraPersonSettings(Request $request, Event $event)
+{
+    $availableFieldKeys = [
+        'viber',
+        'father_name',
+        'blood_type',
+        'tshirt_size',
+        'has_medical_condition',
+        'itra',
+        'experience',
+        'address',
+    ];
+
+    $validated = $request->validate([
+        'extra_person_enabled' => 'nullable|boolean',
+
+        'extra_person_price' => [
+            'required',
+            'numeric',
+            'min:0',
+            'max:99999999',
+        ],
+
+        'extra_person_allowance' => [
+            'required',
+            'integer',
+            'min:0',
+            'max:100',
+        ],
+
+        'extra_person_counts_overall_capacity' => 'nullable|boolean',
+
+        'extra_person_counts_category_capacity' => 'nullable|boolean',
+
+        'extra_person_category_mode' => 'required|in:same,select',
+
+        'extra_person_enabled_fields' => 'nullable|array',
+
+        'extra_person_enabled_fields.*' => [
+            'string',
+            'in:' . implode(',', $availableFieldKeys),
+        ],
+    ]);
+
+    // Extra Person registration requires at least one allowed person.
+    if (
+        $request->boolean('extra_person_enabled') &&
+        (int) $validated['extra_person_allowance'] < 1
+    ) {
+        throw ValidationException::withMessages([
+            'extra_person_allowance' =>
+                'Set an allowance of at least 1 when Extra Person registration is enabled.',
+        ]);
+    }
+
+    $event->update([
+        'extra_person_enabled' =>
+            $request->boolean('extra_person_enabled'),
+
+        'extra_person_price' =>
+            $validated['extra_person_price'],
+
+        'extra_person_allowance' =>
+            $validated['extra_person_allowance'],
+
+        'extra_person_counts_overall_capacity' =>
+            $request->boolean('extra_person_counts_overall_capacity'),
+
+        'extra_person_counts_category_capacity' =>
+            $request->boolean('extra_person_counts_category_capacity'),
+
+        'extra_person_category_mode' =>
+            $validated['extra_person_category_mode'],
+
+        'extra_person_enabled_fields' =>
+            $validated['extra_person_enabled_fields'] ?? [],
+    ]);
+
+    return redirect()
+        ->route('admin.events.extra-person', $event)
+        ->with('success', 'Extra Person settings saved successfully.');
+}
+
 }

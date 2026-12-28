@@ -32,7 +32,7 @@
             {{-- BRAND --}}
             <div class="ef__brand-col">
 
-                <a href="{{ url('/') }}" class="ef__brand" aria-label="Event Plus home">
+                <a href="{{ url('/') }}" class="ef__brand" aria-label="{{ __('Event Plus home') }}">
                     <img
                         src="{{ asset('assets/img/logo/Eventplus.png') }}"
                         alt="Event Plus"
@@ -43,29 +43,39 @@
                 </a>
 
                 <p class="ef__about">
-                    Discover and register for exciting events. Find your next
-                    experience and secure your ticket through our event
-                    ticketing platform.
+                    {{ __('Discover and register for exciting events. Find your next experience and secure your ticket through our event ticketing platform.') }}
                 </p>
 
             </div>
 
             {{-- NAVIGATION --}}
-            <nav class="ef__col" aria-label="Footer">
+            <nav class="ef__col" aria-label="{{ __('Footer') }}">
 
-                <h2 class="ef__title">Explore</h2>
+                <h2 class="ef__title">{{ __('Explore') }}</h2>
 
                 <ul class="ef__list">
                     <li>
                         <a href="{{ url('/') }}" class="ef__link">
                             <i class="fas fa-home" aria-hidden="true"></i>
-                            <span>Home</span>
+                            <span>{{ __('Home') }}</span>
                         </a>
                     </li>
                     <li>
                         <a href="{{ url('/') }}#events-section" class="ef__link">
                             <i class="fas fa-calendar-alt" aria-hidden="true"></i>
-                            <span>Events</span>
+                            <span>{{ __('Events') }}</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ route('deals.index') }}" class="ef__link">
+                            <i class="fas fa-tags" aria-hidden="true"></i>
+                            <span>{{ __('Deals') }}</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="{{ route('lucky-draw.index') }}" class="ef__link">
+                            <i class="fas fa-gift" aria-hidden="true"></i>
+                            <span>{{ __('Lucky Draw') }}</span>
                         </a>
                     </li>
                 </ul>
@@ -75,7 +85,7 @@
             {{-- CONTACT + SOCIAL --}}
             <div class="ef__col">
 
-                <h2 class="ef__title">Get in touch</h2>
+                <h2 class="ef__title">{{ __('Get in touch') }}</h2>
 
                 <ul class="ef__list">
                     <li>
@@ -86,7 +96,7 @@
                     </li>
                 </ul>
 
-                <ul class="ef__socials" aria-label="Social media">
+                <ul class="ef__socials" aria-label="{{ __('Social media') }}">
                     @foreach ($socials as $social)
                         <li>
                             <a
@@ -110,11 +120,11 @@
         <div class="ef__bottom">
 
             <small class="ef__copy">
-                &copy; {{ date('Y') }} Event Plus. All rights reserved.
+                &copy; {{ __(':year Event Plus. All rights reserved.', ['year' => date('Y')]) }}
             </small>
 
-            <a href="#top" class="ef__top" aria-label="Back to top">
-                <span>Back to top</span>
+            <a href="#top" class="ef__top" aria-label="{{ __('Back to top') }}">
+                <span>{{ __('Back to top') }}</span>
                 <i class="fas fa-arrow-up" aria-hidden="true"></i>
             </a>
 

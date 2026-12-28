@@ -25,6 +25,10 @@ class EventAttendeesExport implements WithMultipleSheets
         // Excel forbids certain characters and limits worksheet names to 31 characters.
         $usedNames = ['all' => true];
 
+        // Extra Persons with their sponsors (they also remain in the sheets above and below).
+        $sheets[] = new EventExtraPersonsSheet($this->event);
+        $usedNames[mb_strtolower(EventExtraPersonsSheet::TITLE)] = true;
+
         foreach ($this->event->ticketCategories as $category) {
             $baseName = preg_replace('/[\\\\\/\?\*\[\]:]/', '', (string) $category->name);
             $baseName = trim($baseName);

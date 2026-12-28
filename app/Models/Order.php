@@ -79,7 +79,20 @@ protected $casts = [
                  * tickets_sold. Remove the other increments from the MMQR
                  * callback and checkout controller in the next steps.
                  */
-                $category->increment('tickets_sold');
+                /*
+                 * Capacity accounting is independent from ticket generation.
+                 * Original attendees always count toward category capacity.
+                 * Extra Person attendees count only when the event setting allows it.
+                 * All attendees still receive normal bib numbers and ticket codes.
+                 */
+                $isExtraPerson = ($attendee->registration_type ?? 'original') === 'extra_person';
+
+                if (
+                    ! $isExtraPerson
+                    || (bool) $event->extra_person_counts_category_capacity
+                ) {
+                    $category->increment('tickets_sold');
+                }
 
                 // 1. Generate the bib number if enabled.
                 $generatedBib = $attendee->bib_name;

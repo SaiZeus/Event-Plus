@@ -14,7 +14,7 @@
     $hasTime  = $date && $date->format('His') !== '000000';
 
     $statusKey  = $event->status === 'live' ? 'live' : ($event->status === 'upcoming' ? 'upcoming' : 'ended');
-    $statusText = ['live' => 'Live now', 'upcoming' => 'Upcoming', 'ended' => 'Ended'][$statusKey];
+    $statusText = ['live' => __('Live now'), 'upcoming' => __('Upcoming'), 'ended' => __('Ended')][$statusKey];
 
     $soldOut  = $isEventSoldOut ?? false;
     $minPrice = $event->ticketCategories->min('local_price');
@@ -32,6 +32,9 @@
     $groupBuys     = collect($groupBuys ?? []);
     $categoryNames = $event->ticketCategories->pluck('name', 'id');
     $formatMoney   = fn ($amount) => rtrim(rtrim(number_format((float) $amount, 2), '0'), '.');
+
+    // Extra Person has its own page (events.extra_person), so it is always off here.
+    $showExtraPerson = false;
 
     // "Add to calendar" (Google Calendar) for events that haven't finished
     $calendarUrl = null;
@@ -66,7 +69,7 @@
 
             <a href="{{ url('/') }}#events-section" class="ev-back">
                 <i class="fas fa-chevron-left" aria-hidden="true"></i>
-                <span>All events</span>
+                <span>{{ __('All events') }}</span>
             </a>
 
             <div class="row ev-hero__row">
@@ -99,14 +102,14 @@
                     </ul>
 
                     @if($event->creator_name)
-                        <p class="ev-by">Organised by <strong>{{ $event->creator_name }}</strong></p>
+                        <p class="ev-by">{{ __('Organised by') }} <strong>{{ $event->creator_name }}</strong></p>
                     @endif
 
                     <div class="ev-actions">
 
                         @if($statusKey === 'live' && ! $soldOut && $event->ticketCategories->isNotEmpty())
                             <a href="#tickets" class="ev-btn ev-btn--primary">
-                                <span>Get tickets</span>
+                                <span>{{ __('Get tickets') }}</span>
                                 <i class="fas fa-chevron-down" aria-hidden="true"></i>
                             </a>
                         @endif
@@ -114,7 +117,7 @@
                         @if($calendarUrl)
                             <a href="{{ $calendarUrl }}" class="ev-btn ev-btn--ghost" target="_blank" rel="noopener">
                                 <i class="fas fa-calendar-plus" aria-hidden="true"></i>
-                                <span>Add to calendar</span>
+                                <span>{{ __('Add to calendar') }}</span>
                             </a>
                         @endif
 
@@ -136,26 +139,26 @@
 
                                 @if($statusKey === 'live' && $soldOut)
 
-                                    <p class="ev-stub__label">Tickets</p>
-                                    <p class="ev-stub__value">Sold out</p>
+                                    <p class="ev-stub__label">{{ __('Tickets') }}</p>
+                                    <p class="ev-stub__value">{{ __('Sold out') }}</p>
 
                                 @elseif($statusKey === 'live' && $minPrice !== null)
 
-                                    <p class="ev-stub__label">Tickets from</p>
-                                    <p class="ev-stub__value">{{ number_format($minPrice) }} <small>MMK</small></p>
+                                    <p class="ev-stub__label">{{ __('Tickets from') }}</p>
+                                    <p class="ev-stub__value">{{ number_format($minPrice) }} <small>{{ __('MMK') }}</small></p>
 
                                 @elseif($statusKey === 'upcoming')
 
-                                    <p class="ev-stub__label">Registration</p>
-                                    <p class="ev-stub__value ev-stub__value--sm">Opens when the event goes live</p>
+                                    <p class="ev-stub__label">{{ __('Registration') }}</p>
+                                    <p class="ev-stub__value ev-stub__value--sm">{{ __('Opens when the event goes live') }}</p>
 
                                 @elseif($statusKey === 'ended')
 
-                                    <p class="ev-stub__value ev-stub__value--sm">This event has ended</p>
+                                    <p class="ev-stub__value ev-stub__value--sm">{{ __('This event has ended') }}</p>
 
                                 @else
 
-                                    <p class="ev-stub__value ev-stub__value--sm">Tickets to be announced</p>
+                                    <p class="ev-stub__value ev-stub__value--sm">{{ __('Tickets to be announced') }}</p>
 
                                 @endif
 
@@ -191,7 +194,7 @@
 
                         <section class="ev-card h-100">
 
-                            <h2 class="ev-h">About this event</h2>
+                            <h2 class="ev-h">{{ __('About this event') }}</h2>
 
                             <div class="ev-prose">{!! nl2br(e($event->description)) !!}</div>
 
@@ -201,9 +204,9 @@
 
                     <div class="col-lg-4">
 
-                        <aside class="ev-card ev-facts h-100" aria-label="Event details">
+                        <aside class="ev-card ev-facts h-100" aria-label="{{ __('Event details') }}">
 
-                            <h2 class="ev-h">Event details</h2>
+                            <h2 class="ev-h">{{ __('Event details') }}</h2>
 
                             <dl>
 
@@ -211,7 +214,7 @@
                                     <div class="ev-fact">
                                         <span class="ev-fact__icon" aria-hidden="true"><i class="fas fa-calendar-alt"></i></span>
                                         <div>
-                                            <dt>Date</dt>
+                                            <dt>{{ __('Date') }}</dt>
                                             <dd>{{ $date->format('l, d F Y') }}</dd>
                                         </div>
                                     </div>
@@ -221,7 +224,7 @@
                                     <div class="ev-fact">
                                         <span class="ev-fact__icon" aria-hidden="true"><i class="fas fa-clock"></i></span>
                                         <div>
-                                            <dt>Time</dt>
+                                            <dt>{{ __('Time') }}</dt>
                                             <dd>{{ $date->format('g:i A') }}</dd>
                                         </div>
                                     </div>
@@ -231,7 +234,7 @@
                                     <div class="ev-fact">
                                         <span class="ev-fact__icon" aria-hidden="true"><i class="fas fa-map-marker-alt"></i></span>
                                         <div>
-                                            <dt>Location</dt>
+                                            <dt>{{ __('Location') }}</dt>
                                             <dd>{{ $event->location }}</dd>
                                         </div>
                                     </div>
@@ -241,7 +244,7 @@
                                     <div class="ev-fact">
                                         <span class="ev-fact__icon" aria-hidden="true"><i class="fas fa-user-circle"></i></span>
                                         <div>
-                                            <dt>Organiser</dt>
+                                            <dt>{{ __('Organiser') }}</dt>
                                             <dd>{{ $event->creator_name }}</dd>
                                         </div>
                                     </div>
@@ -251,7 +254,7 @@
                                     <div class="ev-fact">
                                         <span class="ev-fact__icon" aria-hidden="true"><i class="fas fa-phone-alt"></i></span>
                                         <div>
-                                            <dt>Phone</dt>
+                                            <dt>{{ __('Phone') }}</dt>
                                             <dd><a href="tel:{{ $phoneHref }}">{{ $event->creator_phone }}</a></dd>
                                         </div>
                                     </div>
@@ -261,7 +264,7 @@
                                     <div class="ev-fact">
                                         <span class="ev-fact__icon" aria-hidden="true"><i class="fas fa-envelope"></i></span>
                                         <div>
-                                            <dt>Email</dt>
+                                            <dt>{{ __('Email') }}</dt>
                                             <dd><a href="mailto:{{ $event->creator_email }}">{{ $event->creator_email }}</a></dd>
                                         </div>
                                     </div>
@@ -281,13 +284,13 @@
 
                     <section class="ev-card">
 
-                        <h2 class="ev-h">What's included with your entry</h2>
+                        <h2 class="ev-h">{{ __('What\'s included with your entry') }}</h2>
 
                         <div class="row g-3">
 
                             @foreach($event->items as $item)
 
-                                @php $itemTitle = $item->title ?? 'Event perk'; @endphp
+                                @php $itemTitle = $item->title ?? __('Event perk'); @endphp
 
                                 <div class="col-6 col-md-4 col-lg-3">
 
@@ -335,7 +338,7 @@
 
                         <div class="ev-map-head">
 
-                            <h2 class="ev-h mb-0">Location</h2>
+                            <h2 class="ev-h mb-0">{{ __('Location') }}</h2>
 
                             <a
                                 class="ev-btn ev-btn--outline ev-btn--sm"
@@ -344,12 +347,12 @@
                                 rel="noopener"
                             >
                                 <i class="fas fa-location-arrow" aria-hidden="true"></i>
-                                <span>Get directions</span>
+                                <span>{{ __('Get directions') }}</span>
                             </a>
 
                         </div>
 
-                        <div id="event-details-map" role="region" aria-label="Map showing the event location"></div>
+                        <div id="event-details-map" role="region" aria-label="{{ __('Map showing the event location') }}"></div>
 
                         @if(filled($event->location))
                             <p class="ev-map-address">
@@ -364,13 +367,13 @@
 
 
                 {{-- TICKETS --}}
-                <section id="tickets" class="ev-tickets" aria-label="Tickets">
+                <section id="tickets" class="ev-tickets" aria-label="{{ __('Tickets') }}">
 
                     @if($errors->any())
                         <div class="ev-callout ev-callout--error" role="alert">
                             <span class="ev-callout__icon" aria-hidden="true"><i class="fas fa-exclamation-circle"></i></span>
                             <div>
-                                <h2>Check your details</h2>
+                                <h2>{{ __('Check your details') }}</h2>
                                 <ul>
                                     @foreach($errors->all() as $error)
                                         <li>{{ $error }}</li>
@@ -387,8 +390,8 @@
                             <div class="ev-callout ev-callout--error">
                                 <span class="ev-callout__icon" aria-hidden="true"><i class="fas fa-ticket-alt"></i></span>
                                 <div>
-                                    <h2>This event is sold out</h2>
-                                    <p>Every ticket has been taken, so registration is closed for now.</p>
+                                    <h2>{{ __('This event is sold out') }}</h2>
+                                    <p>{{ __('Every ticket has been taken, so registration is closed for now.') }}</p>
                                 </div>
                             </div>
 
@@ -397,8 +400,8 @@
                             <div class="ev-callout">
                                 <span class="ev-callout__icon" aria-hidden="true"><i class="fas fa-ticket-alt"></i></span>
                                 <div>
-                                    <h2>No tickets on sale yet</h2>
-                                    <p>The organiser hasn't added ticket types for this event. Please check back soon.</p>
+                                    <h2>{{ __('No tickets on sale yet') }}</h2>
+                                    <p>{{ __('The organiser hasn\'t added ticket types for this event. Please check back soon.') }}</p>
                                 </div>
                             </div>
 
@@ -411,32 +414,33 @@
 
                                     <span class="ev-step" data-s="1">
                                         <span class="ev-step__n">1</span>
-                                        Choose tickets
+                                        {{ __('Choose tickets') }}
                                     </span>
 
                                     <span class="ev-steps__line" aria-hidden="true"></span>
 
                                     <span class="ev-step" data-s="2">
                                         <span class="ev-step__n">2</span>
-                                        Participant details
+                                        {{ __('Participant details') }}
                                     </span>
 
                                 </div>
 
-                                <h2 class="ev-h">Choose your registration type</h2>
+                                <h2 class="ev-h">{{ __('Choose your registration type') }}</h2>
 
-                                <div class="ev-registration-modes" id="ev-registration-modes" role="group" aria-label="Registration type">
+                                <div class="ev-registration-modes" id="ev-registration-modes" role="group" aria-label="{{ __('Registration type') }}">
                                     <button type="button" class="ev-registration-mode is-active" data-mode="individual" aria-pressed="true">
                                         <i class="fas fa-user" aria-hidden="true"></i>
-                                        <span><strong>Individual</strong><small>Buy tickets individually</small></span>
+                                        <span><strong>{{ __('Individual') }}</strong><small>{{ __('Buy tickets individually') }}</small></span>
                                     </button>
                                     @if($groupBuys->isNotEmpty())
                                         <button type="button" class="ev-registration-mode" data-mode="group" aria-pressed="false">
                                             <i class="fas fa-users" aria-hidden="true"></i>
-                                            <span><strong>Group Buy</strong><small>Choose a group deal and save per ticket</small></span>
+                                            <span><strong>{{ __('Group Buy') }}</strong><small>{{ __('Choose a group deal and save per ticket') }}</small></span>
                                         </button>
                                     @endif
                                 </div>
+
 
                                 <div class="ev-cats" id="ev-ticket-categories">
 
@@ -472,13 +476,13 @@
 
                                                     <h3 class="ev-cat__name">{{ $category->name }}</h3>
 
-                                                    <p class="ev-cat__price">{{ number_format($category->local_price) }} MMK</p>
+                                                    <p class="ev-cat__price">{{ number_format($category->local_price) }} {{ __('MMK') }}</p>
 
                                                     @if($isCategorySoldOut)
-                                                        <span class="ev-tag ev-tag--out">Sold out</span>
+                                                        <span class="ev-tag ev-tag--out">{{ __('Sold out') }}</span>
                                                     @elseif($categoryRemaining !== null)
                                                         <span class="ev-tag {{ $categoryRemaining <= 10 ? 'ev-tag--low' : '' }}">
-                                                            {{ $categoryRemaining <= 10 ? 'Only ' . $categoryRemaining . ' left' : $categoryRemaining . ' left' }}
+                                                            {{ __($categoryRemaining <= 10 ? 'Only :count left' : ':count left', ['count' => $categoryRemaining]) }}
                                                         </span>
                                                     @endif
 
@@ -541,7 +545,7 @@
                                     <div class="ev-gb" id="ev-gb">
 
                                         <div class="ev-gb__head">
-                                            <h3>Choose your Group Buy deal</h3>
+                                            <h3>{{ __('Choose your Group Buy deal') }}</h3>
                                             <p>Select a deal to automatically add its minimum number of tickets. You can add more tickets afterward; your selected deal will stay the same.</p>
                                         </div>
 
@@ -551,7 +555,7 @@
 
                                                 @php
                                                     $dealQty  = (int) $deal['quantity'];
-                                                    $dealName = filled($deal['name']) ? $deal['name'] : $dealQty . '-ticket group';
+                                                    $dealName = filled($deal['name']) ? $deal['name'] : $dealQty . ' ' . __('tickets');
                                                     $dealDiscountType = $deal['discount_type'] ?? 'fixed';
                                                     $dealDiscountText = $dealDiscountType === 'percentage'
                                                         ? $formatMoney($deal['discount_amount']) . '%'
@@ -563,9 +567,9 @@
                                                             ->filter()
                                                             ->implode(', ');
 
-                                                        $dealScopeText = 'Mix of: ' . $dealScopeNames;
+                                                        $dealScopeText = __('Mix of:') . ' ' . $dealScopeNames;
                                                     } else {
-                                                        $dealScopeText = 'All the same ticket type';
+                                                        $dealScopeText = __('All the same ticket type');
                                                     }
                                                 @endphp
 
@@ -576,9 +580,9 @@
                                                     aria-pressed="false"
                                                 >
                                                     <span class="ev-gb-deal__name">{{ $dealName }}</span>
-                                                    <span class="ev-gb-deal__save">Save {{ $dealDiscountText }} per ticket</span>
-                                                    <span class="ev-gb-deal__meta">Minimum {{ $dealQty }} tickets. {{ $dealScopeText }}.</span>
-                                                    <span class="ev-gb-deal__state">Select</span>
+                                                    <span class="ev-gb-deal__save">{{ __('Save') }} {{ $dealDiscountText }} / {{ __('ticket') }}</span>
+                                                    <span class="ev-gb-deal__meta">{{ __('Minimum') }} {{ $dealQty }} {{ __('tickets') }}. {{ $dealScopeText }}.</span>
+                                                    <span class="ev-gb-deal__state">{{ __('Select') }}</span>
                                                 </button>
 
                                             @endforeach
@@ -587,7 +591,7 @@
 
                                         <p class="ev-gb__status" id="ev-gb-status" role="status" aria-live="polite" hidden></p>
 
-                                        <button type="button" class="ev-gb__clear" id="ev-gb-clear" hidden>Remove group buy</button>
+                                        <button type="button" class="ev-gb__clear" id="ev-gb-clear" hidden>{{ __('Remove group buy') }}</button>
 
                                     </div>
 
@@ -610,20 +614,21 @@
                                     {{-- GROUP BUY: selected deal and customer-entered group name --}}
                                     <input type="hidden" name="group_buy_id" id="group_buy_id" value="" disabled>
 
-                                    <h2 class="ev-h ev-h--plain">Participant details</h2>
+
+                                    <h2 class="ev-h ev-h--plain">{{ __('Participant details') }}</h2>
 
                                     <div id="group-name-field" class="mb-4" style="display: none;">
-                                        <label for="group_name" class="form-label">Group name <span class="required-star">*</span></label>
+                                        <label for="group_name" class="form-label">{{ __('Group name') }} <span class="required-star">*</span></label>
                                         <input
                                             type="text"
                                             name="group_name"
                                             id="group_name"
                                             class="form-control"
                                             maxlength="255"
-                                            placeholder="Enter your group or team name"
+                                            placeholder="{{ __('Enter your group or team name') }}"
                                             disabled
                                         >
-                                        <small class="text-muted">This name will identify your group registration.</small>
+                                        <small class="text-muted">{{ __('This name will identify your group registration.') }}</small>
                                     </div>
 
                                     <div id="attendee-forms-container"></div>
@@ -634,29 +639,29 @@
 
                                             <div class="col-md-6">
                                                 <p class="ev-summary-note">
-                                                    Check each participant's details before you continue. The next step is the waiver.
+                                                    {{ __('Check each participant\'s details before you continue. The next step is the waiver.') }}
                                                 </p>
                                             </div>
 
                                             <div class="col-md-6">
 
                                                 <div class="summary-line">
-                                                    <span>Subtotal</span>
-                                                    <span class="fw-bold"><span id="subtotal-amount">0</span> MMK</span>
+                                                    <span>{{ __('Subtotal') }}</span>
+                                                    <span class="fw-bold"><span id="subtotal-amount">0</span> {{ __('MMK') }}</span>
                                                 </div>
 
                                                 <div class="summary-line summary-line--discount" id="discount-row" style="display: none;">
-                                                    <span id="discount-label">Discount</span>
-                                                    <span class="fw-bold">- <span id="discount-amount">0</span> MMK</span>
+                                                    <span id="discount-label">{{ __('Discount') }}</span>
+                                                    <span class="fw-bold">- <span id="discount-amount">0</span> {{ __('MMK') }}</span>
                                                 </div>
 
                                                 <div class="summary-line total-line">
-                                                    <span>Total</span>
-                                                    <span class="ev-total"><span id="grand-total">0</span> MMK</span>
+                                                    <span>{{ __('Total') }}</span>
+                                                    <span class="ev-total"><span id="grand-total">0</span> {{ __('MMK') }}</span>
                                                 </div>
 
                                                 <button type="submit" class="ev-btn ev-btn--primary ev-btn--block payment-btn">
-                                                    <span>Continue to waiver</span>
+                                                    <span>{{ __('Continue to waiver') }}</span>
                                                     <i class="fas fa-chevron-right" aria-hidden="true"></i>
                                                 </button>
 
@@ -677,8 +682,8 @@
                         <div class="ev-callout">
                             <span class="ev-callout__icon" aria-hidden="true"><i class="fas fa-clock"></i></span>
                             <div>
-                                <h2>Registration isn't open yet</h2>
-                                <p>Tickets go on sale when the event goes live. Check back then to book your place.</p>
+                                <h2>{{ __('Registration isn\'t open yet') }}</h2>
+                                <p>{{ __('Tickets go on sale when the event goes live. Check back then to book your place.') }}</p>
                             </div>
                         </div>
 
@@ -687,9 +692,9 @@
                         <div class="ev-callout">
                             <span class="ev-callout__icon" aria-hidden="true"><i class="fas fa-flag-checkered"></i></span>
                             <div>
-                                <h2>This event has ended</h2>
-                                <p>Registration is closed. See what's coming up next.</p>
-                                <a href="{{ url('/') }}#events-section" class="ev-btn ev-btn--outline ev-btn--sm">Browse events</a>
+                                <h2>{{ __('This event has ended') }}</h2>
+                                <p>{{ __('Registration is closed. See what\'s coming up next.') }}</p>
+                                <a href="{{ url('/') }}#events-section" class="ev-btn ev-btn--outline ev-btn--sm">{{ __('Browse events') }}</a>
                             </div>
                         </div>
 
@@ -708,10 +713,10 @@
     @if($event->status === 'live' && ! $soldOut && $event->ticketCategories->isNotEmpty())
         <div class="ev-bar" id="ev-bar" aria-hidden="true">
             <div class="ev-bar__info">
-                <strong id="ev-bar-count">0 tickets</strong>
-                <span><span id="ev-bar-total">0</span> MMK</span>
+                <strong id="ev-bar-count">{{ __('0 tickets') }}</strong>
+                <span><span id="ev-bar-total">0</span> {{ __('MMK') }}</span>
             </div>
-            <a href="#checkout-section" class="ev-btn ev-btn--primary ev-btn--sm">Add details</a>
+            <a href="#checkout-section" class="ev-btn ev-btn--primary ev-btn--sm">{{ __('Add details') }}</a>
         </div>
     @endif
 
@@ -722,11 +727,11 @@
         class="event-image-modal"
         role="dialog"
         aria-modal="true"
-        aria-label="Image preview"
+        aria-label="{{ __('Image preview') }}"
         aria-hidden="true"
     >
         <div class="event-image-modal-content">
-            <button type="button" class="event-image-modal-close" id="event-image-modal-close" aria-label="Close image">
+            <button type="button" class="event-image-modal-close" id="event-image-modal-close" aria-label="{{ __('Close image') }}">
                 <i class="fas fa-times" aria-hidden="true"></i>
             </button>
             <img id="event-modal-image" src="" alt="">
@@ -1036,15 +1041,15 @@ html {
 }
 
 .ev-ticket__media {
-    aspect-ratio: 16 / 11;
     background: #e9e3f8;
 }
 
 .ev-ticket__media img {
     display: block;
     width: 100%;
-    height: 100%;
-    object-fit: cover;
+    height: auto;
+    max-height: 600px;
+    object-fit: contain;
 }
 
 .ev-ticket__stub {
@@ -1224,12 +1229,12 @@ html {
     display: block;
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
     transition: transform 0.4s ease;
 }
 
 .event-item-image-button:hover img {
-    transform: scale(1.06);
+    transform: scale(1);
 }
 
 .event-item-image-button::after {
@@ -1583,7 +1588,157 @@ html {
     font-size: 0.82rem;
 }
 
+/* ---------- T-shirt size chips ---------- */
+
+.ev-size-field {
+    position: relative;
+}
+
+/* The real <select> stays in the form (for submit + "required") but is hidden */
+.ev .attendee-card .ev-size-field select.attendee-tshirt-size {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.ev-sizes {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+.ev-size {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-width: 4rem;
+    min-height: 3.5rem;
+    padding: 0.4rem 0.7rem;
+    border: 2px solid #c4b5fd;
+    border-radius: 14px;
+    background: #f5f3ff;
+    color: #5b21b6;
+    font-weight: 800;
+    line-height: 1.2;
+    cursor: pointer;
+    transition: transform 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.ev-size:hover {
+    transform: translateY(-2px);
+    border-color: var(--ev-violet);
+}
+
+.ev-size:focus-visible {
+    outline: 3px solid var(--ev-violet);
+    outline-offset: 2px;
+}
+
+.ev-size.is-selected {
+    border-color: transparent;
+    background: linear-gradient(135deg, #7c3aed, #db2777);
+    color: #fff;
+    box-shadow: 0 8px 18px rgba(219, 39, 119, 0.35);
+}
+
+/* Sold out: grey, faded, crossed out, cannot be chosen */
+.ev-size.is-soldout,
+.ev-size.is-soldout:hover {
+    border: 2px dashed #c9c9cf;
+    background: #ededf0;
+    color: #8d8d96;
+    opacity: 0.45;
+    transform: none;
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+.ev-size.is-soldout .ev-size__name {
+    text-decoration: line-through;
+    text-decoration-thickness: 2px;
+}
+
+.ev-size__note {
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+
+/* Colorful "please choose another size" message */
+.ev-size-alert {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    margin-bottom: 0.8rem;
+    padding: 0.9rem 1rem;
+    border-radius: 14px;
+    background: linear-gradient(100deg, #e11d48, #db2777 50%, #ea580c);
+    color: #fff;
+    font-weight: 700;
+    line-height: 1.4;
+    box-shadow: 0 10px 24px rgba(225, 29, 72, 0.35);
+    animation: ev-shake 0.5s ease 2;
+}
+
+.ev-size-alert[hidden] {
+    display: none;
+}
+
+.ev-size-alert i {
+    flex: none;
+    font-size: 1.5rem;
+}
+
+.ev-size-alert.is-done {
+    background: linear-gradient(100deg, #15803d, #0f766e);
+    box-shadow: 0 10px 24px rgba(21, 128, 61, 0.3);
+    animation: none;
+}
+
+.ev-size-field.needs-change .ev-sizes {
+    padding: 0.8rem;
+    border: 2px solid #f43f5e;
+    border-radius: 16px;
+    background: #fff7ed;
+    animation: ev-glow 1.4s ease-in-out infinite;
+}
+
+@keyframes ev-shake {
+    0%, 100% { transform: translateX(0); }
+    25%      { transform: translateX(-7px); }
+    75%      { transform: translateX(7px); }
+}
+
+@keyframes ev-glow {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.45); }
+    50%      { box-shadow: 0 0 0 7px rgba(244, 63, 94, 0); }
+}
+
 /* ---------- Registration type ---------- */
+
+.ev-xp { margin-bottom: 1.25rem; }
+.ev-xp[hidden] { display: none; }
+.ev-xp__row { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.ev-xp__row .form-control { flex: 1 1 240px; }
+
+.ev-chart { border: 1px solid #e6e3f0; border-radius: 12px; padding: 12px; overflow-x: auto; }
+.ev-chart__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ev-chart button { border: 1px solid #d8d4e6; border-radius: 99px; background: #fff; padding: 3px 12px; font-size: 13px; }
+.ev-chart[data-unit="in"] [data-chart-unit="in"], .ev-chart[data-unit="cm"] [data-chart-unit="cm"] { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+.ev-chart table { width: 100%; border-collapse: collapse; font-size: 14px; text-align: center; }
+.ev-chart th, .ev-chart td { padding: 5px 6px; border-bottom: 1px solid #efedf5; }
+.ev-chart[data-unit="in"] .u-cm, .ev-chart[data-unit="cm"] .u-in { display: none; }
+
+/* T-shirt size and size chart sit on their own row, below the dropdowns */
+.ev-shirt-row { margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid #e6e3f0; }
+.ev-shirt-row:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
 
 .ev-registration-modes {
     display: grid;
@@ -2214,6 +2369,10 @@ SCRIPTS
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 
 <script>
+/* Translations for text created by JavaScript */
+const LANG = {!! \Illuminate\Support\Js::from((object) trans()->getLoader()->load(app()->getLocale(), '*', '*')) !!};
+const tr = key => LANG[key] || key;
+
 const districtOptions = {
   "1": [
     "၀မန", "ကပတ", "ကမတ", "ခပန", "ခလဖ", "ဆဒန", "ဆပရ", "ဆဘန", "တဆလ", "တနန", "ဒဖယ", "နမန", "ပတအ", "ပနဒ", "ပဝန", "ဖကန", "ဗမန", "မကတ", "မကန", "မခဘ", "မစန", "မညန", "မမန", "မလန", "ရှကန", "ရှဗယ", "လဂျန", "ဟပန", "အဂျယ"
@@ -2275,6 +2434,7 @@ const enabledFields = {!! \Illuminate\Support\Js::from($event->enabled_fields ??
 ]) !!};
 
 const eventTshirtSizes = {!! \Illuminate\Support\Js::from($event->tshirt_sizes ?? ['S', 'M', 'L', 'XL', '2XL', '3XL', '4XL', '5XL']) !!};
+const tshirtSizeChart = {!! \Illuminate\Support\Js::from($event->tshirt_size_chart) !!};
 const enableTshirt = {!! \Illuminate\Support\Js::from((bool) ($event->enable_tshirt ?? false)) !!};
 const tshirtInventoryMode = {!! \Illuminate\Support\Js::from($event->tshirt_inventory_mode ?? 'shared') !!};
 const eventTshirtStocks = {!! \Illuminate\Support\Js::from(
@@ -2288,6 +2448,13 @@ const eventTshirtStocks = {!! \Illuminate\Support\Js::from(
 ) !!};
 
 const enableBibNumber = {!! \Illuminate\Support\Js::from((bool) ($event->enable_bib_number ?? true)) !!};
+
+/* EXTRA PERSON */
+const extraPersonEnabled = {!! \Illuminate\Support\Js::from($showExtraPerson) !!};
+const extraPersonPrice = {!! \Illuminate\Support\Js::from((float) $event->extra_person_price) !!};
+const extraPersonEnabledFields = {!! \Illuminate\Support\Js::from($event->extra_person_enabled_fields ?? []) !!};
+const extraPersonVerifyUrl = {!! \Illuminate\Support\Js::from($showExtraPerson ? route('events.extra-person.verify', $event) : null) !!};
+const csrfToken = {!! \Illuminate\Support\Js::from(csrf_token()) !!};
 
 /* Escapes text before it goes into generated HTML */
 function esc(value) {
@@ -2405,6 +2572,8 @@ document.addEventListener('DOMContentLoaded', function () {
     const restoredAttendees = {!! \Illuminate\Support\Js::from(old('attendees', [])) !!};
     const restoredGroupBuyId = {!! \Illuminate\Support\Js::from(old('group_buy_id')) !!};
     const restoredGroupName = {!! \Illuminate\Support\Js::from(old('group_name', '')) !!};
+    const restoredType = {!! \Illuminate\Support\Js::from(old('registration_type')) !!};
+    const restoredSponsorNrc = {!! \Illuminate\Support\Js::from(old('sponsor_nrc_passport', '')) !!};
 
     const serverAvailableTshirtSizes = {!! \Illuminate\Support\Js::from(session('tshirt_available_sizes', [])) !!};
     const unavailableTshirtIndices = {!! \Illuminate\Support\Js::from(session('tshirt_unavailable_indices', [])) !!};
@@ -2530,7 +2699,7 @@ document.addEventListener('DOMContentLoaded', function () {
             button.disabled = !available && !isActive;
 
             if (state) {
-                state.textContent = isActive ? 'Selected' : (available ? 'Select' : 'Not enough tickets left');
+                state.textContent = isActive ? tr('Selected') : (available ? tr('Select') : tr('Not enough tickets left'));
             }
         });
 
@@ -2558,14 +2727,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (total === 0) {
             message = activeDeal.ticket_scope === 'same_category'
-                ? 'Choose ' + need + ' tickets of the same type.'
-                : 'Choose ' + need + ' tickets from: ' + dealCategoryNames(activeDeal).join(', ') + '.';
+                ? tr('Choose') + ' ' + need + ' ' + tr('tickets of the same type.')
+                : tr('Choose') + ' ' + need + ' ' + tr('tickets from:') + ' ' + dealCategoryNames(activeDeal).join(', ') + '.';
         } else if (total < need) {
-            message = total + ' of ' + need + ' minimum tickets chosen. Add ' + (need - total) + ' more to qualify.';
+            message = total + ' ' + tr('of') + ' ' + need + ' ' + tr('minimum tickets chosen. Add') + ' ' + (need - total) + ' ' + tr('more to qualify.');
         } else {
             const discountText = activeDeal.discount_type === 'percentage'
                 ? formatMoney(activeDeal.discount_amount) + '%'
-                : formatMoney(activeDeal.discount_amount) + ' MMK';
+                : formatMoney(activeDeal.discount_amount) + ' ' + tr('MMK');
             message = total + ' tickets selected. Your ' + need + '+ ticket group qualifies for ' + discountText + ' off.';
         }
 
@@ -2578,8 +2747,13 @@ document.addEventListener('DOMContentLoaded', function () {
     function updateSubmitState() {
         if (!submitButton) return;
 
-        submitButton.disabled = registrationMode === 'group' &&
-            (!activeDeal || getTotalSelectedTickets() < activeDeal.quantity);
+        const total = getTotalSelectedTickets();
+        const groupBlocked = registrationMode === 'group' &&
+            (!activeDeal || total < activeDeal.quantity);
+        const extraBlocked = isExtra() &&
+            (!verifiedSponsor || total < 1 || total > verifiedSponsor.remaining);
+
+        submitButton.disabled = groupBlocked || extraBlocked;
     }
 
     function fillMinimumTickets(deal) {
@@ -2617,8 +2791,230 @@ document.addEventListener('DOMContentLoaded', function () {
         return remaining <= 0;
     }
 
+    /* ---------------------------------------------------------
+       EXTRA PERSON
+       The server must verify the sponsor again at checkout.
+    --------------------------------------------------------- */
+    const extraPanel = document.getElementById('extra-person-panel');
+    const extraNrcInput = document.getElementById('extra-person-sponsor-nrc');
+    const extraVerifyButton = document.getElementById('verify-extra-person-sponsor');
+    const extraMessage = document.getElementById('extra-person-verification-message');
+    const extraTypeInput = document.getElementById('registration_type');
+    const extraSponsorIdInput = document.getElementById('extra-person-sponsor-id');
+    const extraSponsorNrcInput = document.getElementById('extra-person-sponsor-nrc-value');
+    let verifiedSponsor = null;
+    let verifyRequest = 0;
+
+    function isExtra() {
+        return registrationMode === 'extra_person';
+    }
+
+    function extraCategoryAllowed(catId) {
+        return !!verifiedSponsor && (verifiedSponsor.categoryMode === 'select' ||
+            String(catId) === String(verifiedSponsor.categoryId));
+    }
+
+    function canAdd(catId) {
+        const input = document.getElementById('qty-' + catId);
+        if (!input) return false;
+
+        const total = getTotalSelectedTickets();
+
+        // Extra Person is limited by the sponsor's allowance. The server checks capacity.
+        if (isExtra()) return extraCategoryAllowed(catId) && total < verifiedSponsor.remaining;
+
+        return parseInt(input.value || 0, 10) < parseInt(input.getAttribute('data-max') || 999, 10) &&
+            total < parseInt(input.getAttribute('data-event-max') || 999, 10) &&
+            !dealBlocksAdd(catId);
+    }
+
+    function setExtraMessage(text, type) {
+        if (!extraMessage) return;
+        extraMessage.textContent = text;
+        extraMessage.className = 'mt-2 small' + (type ? ' text-' + type : '');
+    }
+
+    // Show only the allowed ticket types, at the Extra Person price.
+    function updateExtraCategories() {
+        qtyInputs.forEach(function (input) {
+            const card = input.closest('.ev-cat');
+            if (!card) return;
+
+            const price = card.querySelector('.ev-cat__price');
+            const tag = card.querySelector('.ev-tag');
+
+            if (price && !price.dataset.original) price.dataset.original = price.textContent;
+            if (card.dataset.soldout === undefined) {
+                card.dataset.soldout = card.classList.contains('is-soldout') ? '1' : '0';
+            }
+
+            card.style.display = isExtra() && !extraCategoryAllowed(input.getAttribute('data-id')) ? 'none' : '';
+            card.classList.toggle('is-soldout', !isExtra() && card.dataset.soldout === '1');
+            if (tag) tag.style.display = isExtra() ? 'none' : '';
+            if (price) {
+                price.textContent = isExtra() ? formatMoney(extraPersonPrice) + ' ' + tr('MMK') : price.dataset.original;
+            }
+        });
+    }
+
+    function clearSponsor() {
+        verifyRequest++; // ignore any request still in flight
+        verifiedSponsor = null;
+
+        [extraSponsorIdInput, extraSponsorNrcInput].forEach(function (field) {
+            if (!field) return;
+            field.value = '';
+            field.disabled = true;
+        });
+
+        if (extraVerifyButton) extraVerifyButton.disabled = false;
+        setExtraMessage('', '');
+    }
+
+    function verifySponsor(onSuccess) {
+        const nrc = extraNrcInput.value.trim();
+
+        clearSponsor();
+        qtyInputs.forEach(function (input) { input.value = 0; });
+        renderForms();
+        updateButtonStates();
+
+        if (!nrc) {
+            setExtraMessage(tr('Enter the original ticket holder\'s NRC or passport number.'), 'danger');
+            return;
+        }
+
+        const requestId = verifyRequest;
+        extraVerifyButton.disabled = true;
+        setExtraMessage(tr('Checking…'), 'muted');
+
+        fetch(extraPersonVerifyUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrfToken
+            },
+            body: JSON.stringify({ nrc_passport: nrc })
+        })
+        .then(function (response) { return response.json(); })
+        .then(function (data) {
+            if (requestId !== verifyRequest) return;
+            extraVerifyButton.disabled = false;
+
+            if (!data.valid) {
+                setExtraMessage(data.message || tr('We could not verify this ticket.'), 'danger');
+                return;
+            }
+
+            const remaining = Math.max(0, parseInt(data.remaining, 10) || 0);
+
+            if (remaining === 0) {
+                setExtraMessage(data.message || tr('This ticket has no Extra Person allowance left.'), 'danger');
+                return;
+            }
+
+            verifiedSponsor = {
+                id: data.sponsor_attendee_id,
+                categoryId: data.sponsor_ticket_category_id,
+                categoryMode: data.category_mode || 'same',
+                remaining: remaining,
+                price: parseFloat(data.extra_person_price ?? extraPersonPrice),
+                fields: Array.isArray(data.enabled_fields) ? data.enabled_fields : extraPersonEnabledFields
+            };
+
+            extraSponsorIdInput.value = verifiedSponsor.id;
+            extraSponsorNrcInput.value = nrc;
+            extraSponsorIdInput.disabled = false;
+            extraSponsorNrcInput.disabled = false;
+
+            setExtraMessage(tr('Verified. You can add') + ' ' + remaining + ' ' + tr('people') +
+                ' (' + data.used + ' / ' + data.allowance + ' ' + tr('used') + ')', 'success');
+
+            // Same-category events start with one participant already added.
+            if (verifiedSponsor.categoryMode !== 'select') {
+                const own = document.getElementById('qty-' + verifiedSponsor.categoryId);
+                if (own) own.value = 1;
+            }
+
+            renderForms();
+            updateButtonStates();
+            if (onSuccess) onSuccess();
+        })
+        .catch(function () {
+            if (requestId !== verifyRequest) return;
+            extraVerifyButton.disabled = false;
+            setExtraMessage(tr('Verification failed. Please try again.'), 'danger');
+        });
+    }
+
+    if (extraVerifyButton) {
+        extraVerifyButton.addEventListener('click', function () { verifySponsor(); });
+
+        extraNrcInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                verifySponsor();
+            }
+        });
+
+        // Changing the number cancels the earlier verification.
+        extraNrcInput.addEventListener('input', function () {
+            clearSponsor();
+            qtyInputs.forEach(function (input) { input.value = 0; });
+            renderForms();
+            updateButtonStates();
+        });
+    }
+
+    /* ---------- T-shirt size chart ---------- */
+    function sizeChartRows() {
+        const sizes = (tshirtSizeChart && tshirtSizeChart.sizes) || {};
+
+        return eventTshirtSizes.filter(size => sizes[size]).map(size => [size, sizes[size]]);
+    }
+
+    function sizeChartHtml() {
+        const rows = sizeChartRows();
+        if (!rows.length) return '';
+
+        const unit = tshirtSizeChart.unit === 'cm' ? 'cm' : 'in';
+        const cell = value => {
+            if (!value) return '<td>–</td>';
+            const inches = unit === 'cm' ? value / 2.54 : value;
+            const cm = unit === 'cm' ? value : value * 2.54;
+            return `<td><span class="u-in">${+inches.toFixed(1)}</span><span class="u-cm">${+cm.toFixed(1)}</span></td>`;
+        };
+
+        return `
+            <div class="col-lg-6">
+                <div class="ev-chart" data-unit="${unit}">
+                    <div class="ev-chart__head">
+                        <strong>${tr('Size chart')}</strong>
+                        <span>
+                            <button type="button" data-chart-unit="in">${tr('inches')}</button>
+                            <button type="button" data-chart-unit="cm">cm</button>
+                        </span>
+                    </div>
+                    <table>
+                        <thead><tr><th>${tr('Size')}</th><th>${tr('Length')}</th><th>${tr('Chest')}</th><th>${tr('Shoulder')}</th></tr></thead>
+                        <tbody>${rows.map(([size, m]) =>
+                            `<tr><th>${esc(size)}</th>${cell(m.length)}${cell(m.chest)}${cell(m.shoulder)}</tr>`).join('')}</tbody>
+                    </table>
+                </div>
+            </div>`;
+    }
+
+    document.addEventListener('click', function (e) {
+        const button = e.target.closest('[data-chart-unit]');
+        if (button) button.closest('.ev-chart').dataset.unit = button.dataset.chartUnit;
+    });
+
     function setRegistrationMode(mode) {
         registrationMode = mode;
+        clearSponsor();
+        if (extraPanel) extraPanel.hidden = mode !== 'extra_person';
+        if (extraTypeInput) extraTypeInput.disabled = mode !== 'extra_person';
 
         registrationModeButtons.forEach(function (button) {
             const selected = button.getAttribute('data-mode') === mode;
@@ -2683,7 +3079,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 }
                 if (dealStatus) {
                     dealStatus.hidden = false;
-                    dealStatus.textContent = 'There are not enough available tickets to start this deal.';
+                    dealStatus.textContent = tr('There are not enough available tickets to start this deal.');
                     dealStatus.classList.remove('is-ready');
                 }
             }
@@ -2726,7 +3122,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const count = getTotalSelectedTickets();
         const show = count > 0 && !checkoutVisible;
 
-        if (barCount) barCount.textContent = count + (count === 1 ? ' ticket' : ' tickets');
+        if (barCount) barCount.textContent = count + ' ' + tr(count === 1 ? 'ticket' : 'tickets');
         if (barTotal && grandTotalEl) barTotal.textContent = grandTotalEl.textContent;
 
         bar.classList.toggle('is-visible', show);
@@ -2743,7 +3139,7 @@ document.addEventListener('DOMContentLoaded', function () {
     // Recalculate T-shirt availability across every participant form.
     // A size can be selected only as many times as its remaining stock.
     function updateTshirtSizeAvailability() {
-        if (!enableTshirt || !container) return;
+        if (!container) return;
 
         const selects = Array.from(container.querySelectorAll('.attendee-tshirt-size'));
 
@@ -2759,6 +3155,9 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         selects.forEach(select => {
+
+            // No stock limits when T-shirt stock is turned off
+            if (!enableTshirt) return;
 
             // Keep the server-verified alternatives for attendees
             // whose original size was unavailable.
@@ -2784,17 +3183,113 @@ document.addEventListener('DOMContentLoaded', function () {
                 const isFull = totalAvailable <= selectedByOtherAttendees;
 
                 option.disabled = !isSelectedHere && isFull;
-                option.textContent = option.value + (isFull && !isSelectedHere ? ' — Full' : '');
+                const label = totalAvailable <= 0 ? tr('Sold out') : tr('Taken');
+                option.dataset.note = label;
+                option.textContent = option.value + (option.disabled ? ' — ' + label : '');
             });
         });
+
+        selects.forEach(syncSizeChips);
+    }
+
+    /* Draws the size buttons from the hidden <select> */
+    function syncSizeChips(select) {
+        const field = select.closest('.ev-size-field');
+        if (!field) return;
+
+        const options = Array.from(select.options).filter(option => option.value);
+        let group = field.querySelector('.ev-sizes');
+
+        if (!group) {
+            const alertBox = document.createElement('div');
+            alertBox.className = 'ev-size-alert';
+            alertBox.setAttribute('role', 'alert');
+            alertBox.hidden = true;
+
+            group = document.createElement('div');
+            group.className = 'ev-sizes';
+            group.setAttribute('role', 'group');
+            group.setAttribute('aria-label', 'T-shirt size');
+
+            options.forEach(option => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'ev-size';
+                chip.dataset.size = option.value;
+                chip.innerHTML = '<span class="ev-size__name">' + esc(option.value) + '</span><span class="ev-size__note"></span>';
+                group.appendChild(chip);
+            });
+
+            select.before(alertBox, group);
+        }
+
+        group.querySelectorAll('.ev-size').forEach(chip => {
+            const option = options.find(o => o.value === chip.dataset.size);
+            const soldOut = !option || option.disabled;
+            const selected = !soldOut && select.value === chip.dataset.size;
+
+            chip.classList.toggle('is-soldout', soldOut);
+            chip.classList.toggle('is-selected', selected);
+            chip.setAttribute('aria-disabled', soldOut ? 'true' : 'false');
+            chip.setAttribute('aria-pressed', selected ? 'true' : 'false');
+            chip.querySelector('.ev-size__note').textContent =
+                soldOut ? ((option && option.dataset.note) || tr('Sold out')) : '';
+        });
+    }
+
+    function showSizeAlert(field, message, done) {
+        const alertBox = field.querySelector('.ev-size-alert');
+        if (!alertBox) return;
+
+        alertBox.innerHTML = '<i class="fas ' + (done ? 'fa-check-circle' : 'fa-exclamation-triangle') +
+            '" aria-hidden="true"></i><span>' + esc(message) + '</span>';
+        alertBox.classList.toggle('is-done', !!done);
+
+        // Re-show so the shake plays again
+        alertBox.hidden = true;
+        void alertBox.offsetWidth;
+        alertBox.hidden = false;
+
+        field.classList.toggle('needs-change', !done);
     }
 
     if (container) {
         container.addEventListener('change', function (event) {
             if (event.target.matches('.attendee-tshirt-size')) {
                 updateTshirtSizeAvailability();
+
+                const field = event.target.closest('.ev-size-field');
+                const alertBox = field && field.querySelector('.ev-size-alert');
+
+                if (alertBox && !alertBox.hidden && event.target.value) {
+                    event.target.classList.remove('is-invalid');
+                    showSizeAlert(field, tr('Great! You chose size') + ' ' + event.target.value, true);
+                }
             }
         });
+
+        container.addEventListener('click', function (e) {
+            const chip = e.target.closest('.ev-size');
+            if (!chip) return;
+
+            const field = chip.closest('.ev-size-field');
+            const select = field.querySelector('.attendee-tshirt-size');
+
+            if (chip.classList.contains('is-soldout')) {
+                showSizeAlert(field, tr('Size :size is not available. Please choose a colored size.').replace(':size', chip.dataset.size));
+                return;
+            }
+
+            select.value = chip.dataset.size;
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+
+        // Customer pressed Continue without choosing a required size
+        container.addEventListener('invalid', function (e) {
+            if (!e.target.matches('.attendee-tshirt-size')) return;
+
+            showSizeAlert(e.target.closest('.ev-size-field'), tr('Please choose a T-shirt size to continue.'));
+        }, true);
     }
 
     function updateButtonStates() {
@@ -2805,14 +3300,7 @@ document.addEventListener('DOMContentLoaded', function () {
             const input = document.getElementById('qty-' + id);
             if (!input) return;
 
-            const categoryMax = parseInt(input.getAttribute('data-max') || 999);
-            const eventMax = parseInt(input.getAttribute('data-event-max') || 999);
-            const currentVal = parseInt(input.value || 0);
-
-            const categoryFull = currentVal >= categoryMax;
-            const eventFull = totalSelectedTickets >= eventMax;
-
-            button.disabled = categoryFull || eventFull || dealBlocksAdd(id);
+            button.disabled = !canAdd(id);
         });
 
         document.querySelectorAll('.btn-minus').forEach(button => {
@@ -2825,6 +3313,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
 
         updateDealUI();
+        updateExtraCategories();
         updateSubmitState();
         updateBar();
     }
@@ -2835,13 +3324,8 @@ document.addEventListener('DOMContentLoaded', function () {
             const input = document.getElementById('qty-' + id);
             if (!input) return;
 
-            const categoryMax = parseInt(input.getAttribute('data-max') || 999);
-            const eventMax = parseInt(input.getAttribute('data-event-max') || 999);
-            const currentVal = parseInt(input.value || 0);
-            const totalSelected = getTotalSelectedTickets();
-
-            if (currentVal < categoryMax && totalSelected < eventMax && !dealBlocksAdd(id)) {
-                input.value = currentVal + 1;
+            if (canAdd(id)) {
+                input.value = parseInt(input.value || 0, 10) + 1;
                 renderForms();
                 updateButtonStates();
             }
@@ -2898,6 +3382,14 @@ document.addEventListener('DOMContentLoaded', function () {
 
     if (checkoutForm) {
         checkoutForm.addEventListener('submit', function (e) {
+            // EXTRA PERSON: verified sponsor and a quantity within the allowance.
+            const extraTotal = getTotalSelectedTickets();
+            if (isExtra() && (!verifiedSponsor || extraTotal < 1 || extraTotal > verifiedSponsor.remaining)) {
+                e.preventDefault();
+                setExtraMessage(tr('Verify the original ticket and choose a quantity within your allowance.'), 'danger');
+                return;
+            }
+
             // GROUP BUY: at least the deal's minimum quantity is required.
             if (activeDeal && getTotalSelectedTickets() < activeDeal.quantity) {
                 e.preventDefault();
@@ -2964,7 +3456,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (submitBtn) {
                 submitBtn.disabled = true;
                 const label = submitBtn.querySelector('span');
-                if (label) label.textContent = 'Please wait…';
+                if (label) label.textContent = tr('Please wait…');
             }
         });
 
@@ -2976,7 +3468,7 @@ document.addEventListener('DOMContentLoaded', function () {
             if (submitBtn) {
                 updateSubmitState();
                 const label = submitBtn.querySelector('span');
-                if (label) label.textContent = 'Continue to waiver';
+                if (label) label.textContent = tr('Continue to waiver');
             }
         });
     }
@@ -2996,7 +3488,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (!code) {
             delete appliedPromos[index];
-            msgBox.textContent = 'Promo code removed.';
+            msgBox.textContent = tr('Promo code removed.');
             msgBox.className = 'mt-1 text-muted small';
             calculateTotals();
             return;
@@ -3004,7 +3496,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
         for (const idx in appliedPromos) {
             if (idx != index && appliedPromos[idx].code === code) {
-                msgBox.textContent = 'This promo code has already been applied to another ticket on this page.';
+                msgBox.textContent = tr('This promo code has already been applied to another ticket on this page.');
                 msgBox.className = 'mt-1 text-danger small';
                 delete appliedPromos[index];
                 calculateTotals();
@@ -3019,7 +3511,7 @@ document.addEventListener('DOMContentLoaded', function () {
         .then(res => res.json())
         .then(data => {
             btn.disabled = false;
-            btn.textContent = 'Apply';
+            btn.textContent = tr('Apply');
 
             if (data.valid) {
                 appliedPromos[index] = {
@@ -3030,24 +3522,24 @@ document.addEventListener('DOMContentLoaded', function () {
                     discount_value: parseFloat(data.discount_value)
                 };
 
-                msgBox.textContent = `Applied! (${
+                msgBox.textContent = `${tr('Apply')} ✓ (${
                     data.discount_type === 'percentage'
                         ? data.discount_value + '%'
-                        : new Intl.NumberFormat().format(data.discount_value) + ' MMK'
-                } off)`;
+                        : new Intl.NumberFormat().format(data.discount_value) + ' ' + tr('MMK')
+                })`;
                 msgBox.className = 'mt-1 text-success small fw-bold';
             } else {
                 delete appliedPromos[index];
-                msgBox.textContent = data.message || 'Invalid promo code.';
+                msgBox.textContent = data.message || tr('Invalid promo code.');
                 msgBox.className = 'mt-1 text-danger small';
             }
             calculateTotals();
         })
         .catch(() => {
             btn.disabled = false;
-            btn.textContent = 'Apply';
+            btn.textContent = tr('Apply');
             delete appliedPromos[index];
-            msgBox.textContent = 'Failed to check promo code.';
+            msgBox.textContent = tr('Failed to check promo code.');
             msgBox.className = 'mt-1 text-danger small';
             calculateTotals();
         });
@@ -3057,7 +3549,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const districtSelect = document.getElementById('nrc_district_' + index);
         if (!districtSelect) return;
 
-        districtSelect.innerHTML = '<option value="">District</option>';
+        districtSelect.innerHTML = '<option value="">' + tr('District') + '</option>';
 
         if (districtOptions[stateVal]) {
             districtOptions[stateVal].forEach(dist => {
@@ -3207,8 +3699,8 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (discountLabel) {
             discountLabel.textContent = groupDiscountTotal > 0
-                ? 'Promo + per-ticket Group Buy discount'
-                : (promoDiscountTotal > 0 ? 'Promo discount' : 'Discount');
+                ? tr('Promo + per-ticket Group Buy discount')
+                : (promoDiscountTotal > 0 ? tr('Promo discount') : tr('Discount'));
         }
 
         if (discountEl && discountRow) {
@@ -3224,7 +3716,11 @@ document.addEventListener('DOMContentLoaded', function () {
     }
 
     function isFieldEnabled(fieldKey) {
-        return Array.isArray(enabledFields) && enabledFields.includes(fieldKey);
+        const fieldsToUse = isExtra()
+            ? (verifiedSponsor ? verifiedSponsor.fields : [])
+            : enabledFields;
+
+        return Array.isArray(fieldsToUse) && fieldsToUse.includes(fieldKey);
     }
 
     function renderForms() {
@@ -3251,8 +3747,10 @@ document.addEventListener('DOMContentLoaded', function () {
             const qty = parseInt(input.value);
             const catId = input.getAttribute('data-id');
             const catName = input.getAttribute('data-name');
-            const localPrice = parseFloat(input.getAttribute('data-local-price'));
-            const rawForeignPrice = input.getAttribute('data-foreign-price');
+            // Extra Person pays one flat price, local or foreign.
+            const flatPrice = isExtra() && verifiedSponsor ? verifiedSponsor.price : null;
+            const localPrice = flatPrice !== null ? flatPrice : parseFloat(input.getAttribute('data-local-price'));
+            const rawForeignPrice = flatPrice !== null ? String(flatPrice) : input.getAttribute('data-foreign-price');
 
             const isForeignAvailable = rawForeignPrice !== '' && rawForeignPrice !== null && rawForeignPrice !== 'N/A';
 
@@ -3274,26 +3772,27 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 let fieldsHTML = `
                     <div class="attendee-card__head">
-                        <h3 class="attendee-card__title">Participant ${formIndex + 1}</h3>
+                        <h3 class="attendee-card__title">${tr('Participant')} ${formIndex + 1}</h3>
                         <span class="attendee-card__cat">${esc(catName)}</span>
                     </div>
 
                     <div class="attendee-card__body">
 
                     <input type="hidden" name="attendees[${formIndex}][ticket_category_id]" value="${esc(catId)}">
+                    ${isExtra() && verifiedSponsor ? `<input type="hidden" name="attendees[${formIndex}][sponsor_attendee_id]" value="${esc(verifiedSponsor.id)}">` : ''}
 
                     <div class="row g-2">
                         <!-- Contact -->
                         <div class="attendee-section">
                             <div class="attendee-section-title">
                                 <i class="fas fa-address-book" aria-hidden="true"></i>
-                                <span>Contact</span>
+                                <span>${tr('Contact')}</span>
                             </div>
 
                             <div class="row g-3">
                                 <div class="col-md-6">
                                     <label class="form-label">
-                                        Email address <span class="required-star">*</span>
+                                        ${tr('Email address')} <span class="required-star">*</span>
                                     </label>
                                     <input
                                         type="email"
@@ -3307,7 +3806,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                                 <div class="col-md-6">
                                     <label class="form-label">
-                                        Phone number <span class="required-star">*</span>
+                                        ${tr('Phone number')} <span class="required-star">*</span>
                                     </label>
                                     <input
                                         type="tel"
@@ -3322,7 +3821,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                                 ${isFieldEnabled('viber') ? `
                                     <div class="col-md-6">
-                                        <label class="form-label">Viber number</label>
+                                        <label class="form-label">${tr('Viber number')}</label>
                                         <input
                                             type="tel"
                                             inputmode="numeric"
@@ -3336,7 +3835,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                                 <div class="col-md-6">
                                     <label class="form-label">
-                                        Emergency contact number <span class="required-star">*</span>
+                                        ${tr('Emergency contact number')} <span class="required-star">*</span>
                                     </label>
                                     <input
                                         type="tel"
@@ -3355,13 +3854,13 @@ document.addEventListener('DOMContentLoaded', function () {
                         <div class="attendee-section">
                             <div class="attendee-section-title">
                                 <i class="fas fa-user" aria-hidden="true"></i>
-                                <span>Personal details</span>
+                                <span>${tr('Personal details')}</span>
                             </div>
 
                             <div class="row g-3">
                                 <div class="col-md-4">
                                     <label class="form-label">
-                                        Full name <span class="required-star">*</span>
+                                        ${tr('Full name')} <span class="required-star">*</span>
                                     </label>
                                     <input
                                         type="text"
@@ -3374,7 +3873,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
                                 <div class="col-md-4">
                                     <label class="form-label">
-                                        Nationality <span class="required-star">*</span>
+                                        ${tr('Nationality')} <span class="required-star">*</span>
                                     </label>
                                     <select
                                         name="attendees[${formIndex}][nationality]"
@@ -3384,43 +3883,43 @@ document.addEventListener('DOMContentLoaded', function () {
                                         data-foreign="${isForeignAvailable ? esc(rawForeignPrice) : ''}"
                                         required
                                     >
-                                        <option value="">Select nationality</option>
-                                        <option value="Myanmar">Local (Myanmar)</option>
+                                        <option value="">${tr('Select nationality')}</option>
+                                        <option value="Myanmar">${tr('Local (Myanmar)')}</option>
                                         <option value="Foreigner" ${!isForeignAvailable ? 'disabled' : ''}>
-                                            ${isForeignAvailable ? 'Foreigner' : 'Foreigner (not available)'}
+                                            ${isForeignAvailable ? tr('Foreigner') : tr('Foreigner (not available)')}
                                         </option>
                                     </select>
                                 </div>
 
                                 <!-- Promo Code -->
-                                <div class="col-md-4">
-                                    <label class="form-label">Promo code (optional)</label>
+                                <div class="col-md-4" ${isExtra() ? 'style="display: none;"' : ''}>
+                                    <label class="form-label">${tr('Promo code (optional)')}</label>
                                     <div class="promo-input-wrap">
                                         <input
                                             type="text"
                                             id="promo_code_${formIndex}"
                                             class="form-control promo-input"
-                                            placeholder="ENTER CODE"
+                                            placeholder="${tr('ENTER CODE')}"
                                             value="${savedPromo ? esc(savedPromo.code) : ''}"
                                         >
                                         <button
                                             class="btn btn-apply-promo btn-apply-attendee-promo"
                                             type="button"
                                             data-index="${formIndex}"
-                                        >Apply</button>
+                                        >${tr('Apply')}</button>
                                     </div>
                                     <div id="promo_msg_${formIndex}" class="${savedPromo ? 'mt-1 text-success small fw-bold' : ''}">
-                                        ${savedPromo ? `Applied! (${savedPromo.discount_type === 'percentage' ? savedPromo.discount_value + '%' : new Intl.NumberFormat().format(savedPromo.discount_value) + ' MMK'} off)` : ''}
+                                        ${savedPromo ? `${tr('Apply')} ✓ (${savedPromo.discount_type === 'percentage' ? savedPromo.discount_value + '%' : new Intl.NumberFormat().format(savedPromo.discount_value) + ' ' + tr('MMK')})` : ''}
                                     </div>
                                 </div>
 
                                 <!-- NRC -->
                                 <div class="col-md-8" id="nrc-box-${formIndex}">
-                                    <label class="form-label">NRC number</label>
+                                    <label class="form-label">${tr('NRC number')}</label>
                                     <div class="row g-2">
                                         <div class="col-3">
-                                            <select name="attendees[${formIndex}][nrc_state]" class="form-select nrc-state-select" data-index="${formIndex}" aria-label="NRC state">
-                                                <option value="">State</option>
+                                            <select name="attendees[${formIndex}][nrc_state]" class="form-select nrc-state-select" data-index="${formIndex}" aria-label="${tr('NRC state')}">
+                                                <option value="">${tr('State')}</option>
                                                 <option value="1">၁/</option>
                                                 <option value="2">၂/</option>
                                                 <option value="3">၃/</option>
@@ -3439,14 +3938,14 @@ document.addEventListener('DOMContentLoaded', function () {
                                         </div>
 
                                         <div class="col-3">
-                                            <select name="attendees[${formIndex}][nrc_district]" id="nrc_district_${formIndex}" class="form-select" aria-label="NRC district">
-                                                <option value="">District</option>
+                                            <select name="attendees[${formIndex}][nrc_district]" id="nrc_district_${formIndex}" class="form-select" aria-label="${tr('NRC district')}">
+                                                <option value="">${tr('District')}</option>
                                             </select>
                                         </div>
 
                                         <div class="col-3">
-                                            <select name="attendees[${formIndex}][nrc_naing]" class="form-select" aria-label="NRC type">
-                                                <option value="">Type</option>
+                                            <select name="attendees[${formIndex}][nrc_naing]" class="form-select" aria-label="${tr('NRC type')}">
+                                                <option value="">${tr('Type')}</option>
                                                 <option value="နိုင်">နိုင်</option>
                                                 <option value="ဧည့်">ဧည့်</option>
                                                 <option value="စ">စ</option>
@@ -3466,7 +3965,7 @@ document.addEventListener('DOMContentLoaded', function () {
                                                 pattern="\\d{6}"
                                                 oninput="this.value = this.value.replace(/[^0-9]/g, '').slice(0, 6)"
                                                 class="form-control"
-                                                aria-label="NRC number, 6 digits"
+                                                aria-label="${tr('NRC number, 6 digits')}"
                                             >
                                         </div>
                                     </div>
@@ -3475,50 +3974,50 @@ document.addEventListener('DOMContentLoaded', function () {
                                 <!-- Passport -->
                                 <div class="col-md-8 row g-2" id="passport-box-${formIndex}" style="display: none;">
                                     <div class="col-md-6">
-                                        <label class="form-label">Passport number</label>
+                                        <label class="form-label">${tr('Passport number')}</label>
                                         <input
                                             type="text"
                                             name="attendees[${formIndex}][passport_number]"
                                             class="form-control"
-                                            placeholder="Passport no."
+                                            placeholder="${tr('Passport no.')}"
                                         >
                                     </div>
 
                                     <div class="col-md-6">
-                                        <label class="form-label">Country</label>
+                                        <label class="form-label">${tr('Country')}</label>
                                         <select name="attendees[${formIndex}][country]" class="form-select">
-                                            <option value="">Select country</option>
+                                            <option value="">${tr('Select country')}</option>
                                             ${countriesList.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('')}
                                         </select>
                                     </div>
                                 </div>
 
                                 <div class="col-md-6">
-                                    <label class="form-label">Gender <span class="required-star">*</span></label>
+                                    <label class="form-label">${tr('Gender')} <span class="required-star">*</span></label>
                                     <select name="attendees[${formIndex}][gender]" class="form-select" required>
-                                        <option value="">Select gender</option>
-                                        <option value="male">Male</option>
-                                        <option value="female">Female</option>
-                                        <option value="other">Other</option>
+                                        <option value="">${tr('Select gender')}</option>
+                                        <option value="male">${tr('Male')}</option>
+                                        <option value="female">${tr('Female')}</option>
+                                        <option value="other">${tr('Other')}</option>
                                     </select>
                                 </div>
 
                                 <div class="col-md-6">
-                                    <label class="form-label">Date of birth <span class="required-star">*</span></label>
-                                    <input type="date" name="attendees[${formIndex}][date_of_birth]" class="form-control" required>
+                                    <label class="form-label">${tr('Date of birth')} <span class="required-star">*</span></label>
+                                    <input type="date" name="attendees[${formIndex}][date_of_birth]" class="form-control" max="{{ now('Asia/Yangon')->subYearsNoOverflow(10)->toDateString() }}" required>
                                 </div>
 
                                 ${isFieldEnabled('father_name') ? `
                                     <div class="col-md-6">
-                                        <label class="form-label">Father's name (optional)</label>
-                                        <input type="text" name="attendees[${formIndex}][father_name]" class="form-control" placeholder="Father's full name">
+                                        <label class="form-label">${tr('Father\'s name (optional)')}</label>
+                                        <input type="text" name="attendees[${formIndex}][father_name]" class="form-control" placeholder="${tr('Father\'s full name')}">
                                     </div>
                                 ` : ''}
 
                                 ${isFieldEnabled('address') ? `
                                     <div class="col-md-6">
-                                        <label class="form-label">Address</label>
-                                        <input type="text" name="attendees[${formIndex}][address]" class="form-control" placeholder="Full address" autocomplete="street-address">
+                                        <label class="form-label">${tr('Address')}</label>
+                                        <input type="text" name="attendees[${formIndex}][address]" class="form-control" placeholder="${tr('Full address')}" autocomplete="street-address">
                                     </div>
                                 ` : ''}
                             </div>
@@ -3529,16 +4028,16 @@ document.addEventListener('DOMContentLoaded', function () {
                             <div class="attendee-section">
                                 <div class="attendee-section-title">
                                     <i class="fas fa-running" aria-hidden="true"></i>
-                                    <span>Participation details</span>
+                                    <span>${tr('Participation details')}</span>
                                 </div>
 
                                 <div class="row g-3">
 
                                     ${isFieldEnabled('blood_type') ? `
                                         <div class="col-md-4">
-                                            <label class="form-label">Blood type <span class="required-star">*</span></label>
+                                            <label class="form-label">${tr('Blood type')} <span class="required-star">*</span></label>
                                             <select name="attendees[${formIndex}][blood_type]" class="form-select" required>
-                                                <option value="">Select blood type</option>
+                                                <option value="">${tr('Select blood type')}</option>
                                                 <option value="A+">A+</option>
                                                 <option value="A-">A-</option>
                                                 <option value="B+">B+</option>
@@ -3551,38 +4050,12 @@ document.addEventListener('DOMContentLoaded', function () {
                                         </div>
                                     ` : ''}
 
-                                    ${(enableTshirt || isFieldEnabled('tshirt_size')) ? `
-                                        <div class="col-md-4">
-                                            <label class="form-label">T-shirt size ${enableTshirt ? '<span class="required-star">*</span>' : ''}</label>
-                                            <select
-                                                name="attendees[${formIndex}][tshirt_size]"
-                                                class="form-select attendee-tshirt-size"
-                                                data-category-id="${esc(catId)}"
-                                                ${enableTshirt ? 'required' : ''}
-                                            >
-                                                <option value="">${enableTshirt ? 'Select T-shirt size' : 'Select size (optional)'}</option>
-                                                ${eventTshirtSizes.map(size => {
-                                                    const stock = eventTshirtStocks.find(row =>
-                                                        String(row.size) === String(size) &&
-                                                        (tshirtInventoryMode === 'shared'
-                                                            ? row.ticket_category_id === null
-                                                            : String(row.ticket_category_id) === String(catId))
-                                                    );
-                                                    const available = stock ? parseInt(stock.quantity, 10) : 0;
-                                                    const unavailable = enableTshirt && available <= 0;
-                                                    return `<option value="${esc(size)}" ${unavailable ? 'disabled' : ''}>${esc(size)}${unavailable ? ' — Full' : ''}</option>`;
-                                                }).join('')}
-                                            </select>
-                                            ${enableTshirt ? `<small class="text-muted tshirt-stock-message">Sold-out sizes are marked Full.</small>` : ''}
-                                        </div>
-                                    ` : ''}
-
                                     ${isFieldEnabled('experience') ? `
                                         <div class="col-md-4">
-                                            <label class="form-label">Running / event experience <span class="required-star">*</span></label>
+                                            <label class="form-label">${tr('Running / event experience')} <span class="required-star">*</span></label>
                                             <select name="attendees[${formIndex}][experience]" class="form-select" required>
-                                                <option value="">Select</option>
-                                                <option value="none">None</option>
+                                                <option value="">${tr('Select')}</option>
+                                                <option value="none">${tr('None')}</option>
                                                 <option value="10KM">10KM</option>
                                                 <option value="21KM">21KM</option>
                                                 <option value="42KM">42KM</option>
@@ -3593,36 +4066,69 @@ document.addEventListener('DOMContentLoaded', function () {
                                     ` : ''}
 
                                     ${isFieldEnabled('has_medical_condition') ? `
-                                        <div class="col-md-6">
-                                            <label class="form-label">Existing medical conditions? <span class="required-star">*</span></label>
+                                        <div class="col-md-4">
+                                            <label class="form-label">${tr('Existing medical conditions?')} <span class="required-star">*</span></label>
                                             <select name="attendees[${formIndex}][has_medical_condition]" class="form-select medical-select" data-index="${formIndex}" required>
-                                                <option value="no">No</option>
-                                                <option value="yes">Yes</option>
+                                                <option value="no">${tr('No')}</option>
+                                                <option value="yes">${tr('Yes')}</option>
                                             </select>
                                         </div>
                                     ` : ''}
 
                                     ${isFieldEnabled('itra') ? `
-                                        <div class="col-md-6">
-                                            <label class="form-label">Do you have an ITRA profile? <span class="required-star">*</span></label>
+                                        <div class="col-md-4">
+                                            <label class="form-label">${tr('Do you have an ITRA profile?')} <span class="required-star">*</span></label>
                                             <select name="attendees[${formIndex}][itra]" class="form-select itra-select" data-index="${formIndex}" required>
-                                                <option value="no">No</option>
-                                                <option value="yes">Yes</option>
+                                                <option value="no">${tr('No')}</option>
+                                                <option value="yes">${tr('Yes')}</option>
                                             </select>
                                         </div>
                                     ` : ''}
 
                                     ${isFieldEnabled('has_medical_condition') ? `
                                         <div class="col-md-6" id="medical-details-box-${formIndex}" style="display: none;">
-                                            <label class="form-label">Medical condition details <span class="required-star">*</span></label>
-                                            <textarea name="attendees[${formIndex}][medical_details]" class="form-control" placeholder="List any medical conditions or allergies"></textarea>
+                                            <label class="form-label">${tr('Medical condition details')} <span class="required-star">*</span></label>
+                                            <textarea name="attendees[${formIndex}][medical_details]" class="form-control" placeholder="${tr('List any medical conditions or allergies')}"></textarea>
                                         </div>
                                     ` : ''}
 
                                     ${isFieldEnabled('itra') ? `
                                         <div class="col-md-6" id="itra-details-box-${formIndex}" style="display: none;">
-                                            <label class="form-label">ITRA details <span class="required-star">*</span></label>
-                                            <input type="text" name="attendees[${formIndex}][itra_details]" class="form-control" placeholder="Enter your ITRA details">
+                                            <label class="form-label">${tr('ITRA details')} <span class="required-star">*</span></label>
+                                            <input type="text" name="attendees[${formIndex}][itra_details]" class="form-control" placeholder="${tr('Enter your ITRA details')}">
+                                        </div>
+                                    ` : ''}
+
+                                    ${(isFieldEnabled('tshirt_size') || (enableTshirt && !isExtra())) ? `
+                                        <div class="col-12 ev-shirt-row">
+                                            <div class="row g-3">
+                                                <div class="${sizeChartRows().length ? 'col-lg-6' : 'col-12'} ev-size-field">
+                                                    <label class="form-label">${tr('T-shirt size')} ${enableTshirt ? '<span class="required-star">*</span>' : ''}</label>
+                                                    <select
+                                                        name="attendees[${formIndex}][tshirt_size]"
+                                                        class="form-select attendee-tshirt-size"
+                                                        tabindex="-1"
+                                                        aria-hidden="true"
+                                                        data-category-id="${esc(catId)}"
+                                                        ${enableTshirt ? 'required' : ''}
+                                                    >
+                                                        <option value="">${enableTshirt ? tr('Select T-shirt size') : tr('Select size (optional)')}</option>
+                                                        ${eventTshirtSizes.map(size => {
+                                                            const stock = eventTshirtStocks.find(row =>
+                                                                String(row.size) === String(size) &&
+                                                                (tshirtInventoryMode === 'shared'
+                                                                    ? row.ticket_category_id === null
+                                                                    : String(row.ticket_category_id) === String(catId))
+                                                            );
+                                                            const available = stock ? parseInt(stock.quantity, 10) : 0;
+                                                            const unavailable = enableTshirt && available <= 0;
+                                                            return `<option value="${esc(size)}" ${unavailable ? 'disabled' : ''}>${esc(size)}${unavailable ? ' — ' + tr('Sold out') : ''}</option>`;
+                                                        }).join('')}
+                                                    </select>
+                                                    ${enableTshirt ? `<small class="text-muted tshirt-stock-message">${tr('Grey sizes are sold out and cannot be chosen.')}</small>` : ''}
+                                                </div>
+                                                ${sizeChartHtml()}
+                                            </div>
                                         </div>
                                     ` : ''}
                                 </div>
@@ -3686,7 +4192,7 @@ document.addEventListener('DOMContentLoaded', function () {
             String(deal.id) === String(restoredGroupBuyId)
         );
 
-        registrationMode = restoredDeal ? 'group' : 'individual';
+        if (!isExtra()) registrationMode = restoredDeal ? 'group' : 'individual';
         activeDeal = restoredDeal || null;
 
         registrationModeButtons.forEach(button => {
@@ -3722,7 +4228,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
             // Restore all attendee fields that were carried through the waiver.
             Object.entries(attendee).forEach(([field, value]) => {
-                if (field === 'ticket_category_id') return;
+                if (field === 'ticket_category_id' || field === 'sponsor_attendee_id') return;
 
                 const fieldName = `attendees[${index}][${field}]`;
 
@@ -3790,16 +4296,15 @@ document.addEventListener('DOMContentLoaded', function () {
 
                 const placeholder = document.createElement('option');
                 placeholder.value = '';
-                placeholder.textContent = previousSize
-                    ? `Previous size (${previousSize}) is Full — choose another`
-                    : 'Please select a T-shirt size';
-
+                placeholder.textContent = tr('Choose another size');
                 tshirtSelect.appendChild(placeholder);
 
-                availableSizes.forEach(size => {
+                // List every size, so sold-out ones show in grey
+                eventTshirtSizes.forEach(size => {
                     const option = document.createElement('option');
                     option.value = size;
                     option.textContent = size;
+                    option.disabled = !availableSizes.map(String).includes(String(size));
                     tshirtSelect.appendChild(option);
                 });
 
@@ -3807,13 +4312,19 @@ document.addEventListener('DOMContentLoaded', function () {
                 tshirtSelect.dataset.serverAvailable = '1';
                 tshirtSelect.classList.add('is-invalid');
 
-                const message = document.createElement('small');
-                message.className = 'text-danger d-block mt-1 tshirt-reservation-error';
-                message.textContent = availableSizes.length
-                    ? 'Your previous selection is full. Please choose another size.'
-                    : 'Your previous selection is full. No alternative sizes are currently available.';
+                syncSizeChips(tshirtSelect);
 
-                tshirtSelect.insertAdjacentElement('afterend', message);
+                let message;
+
+                if (!availableSizes.length) {
+                    message = tr('Sorry, your size is sold out and no other size is available right now.');
+                } else if (previousSize) {
+                    message = tr('Size') + ' ' + previousSize + ' ' + tr('is now sold out. You must choose another size!');
+                } else {
+                    message = tr('You must choose another T-shirt size!');
+                }
+
+                showSizeAlert(tshirtSelect.closest('.ev-size-field'), message);
             }
         });
 
@@ -3824,14 +4335,22 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (checkoutSection) {
             checkoutSection.style.display = 'block';
-            checkoutSection.scrollIntoView({
+            // Jump straight to the size that must be changed
+            const needsChange = container.querySelector('.ev-size-field.needs-change');
+
+            (needsChange || checkoutSection).scrollIntoView({
                 behavior: 'smooth',
-                block: 'start'
+                block: needsChange ? 'center' : 'start'
             });
         }
     }
 
-    if (restoredAttendees && Object.keys(restoredAttendees).length > 0) {
+    if (extraPersonEnabled && restoredType === 'extra_person') {
+        // Verify again before restoring the participant details.
+        setRegistrationMode('extra_person');
+        extraNrcInput.value = restoredSponsorNrc;
+        verifySponsor(restorePreviousRegistration);
+    } else if (restoredAttendees && Object.keys(restoredAttendees).length > 0) {
         restorePreviousRegistration();
     } else {
         if (groupBuyPanel) groupBuyPanel.hidden = true;

@@ -18,12 +18,17 @@ use Illuminate\Http\Request;
 // Public Event Routes
 Route::get('/', [EventController::class, 'index'])->name('home');
 Route::get('/events/{event:slug}', [EventController::class, 'show'])->name('events.show');
-
+// Extra Person NRC Verification
+Route::post(
+    '/events/{event:slug}/extra-person/verify',
+    [EventController::class, 'verifyExtraPersonSponsor']
+)->middleware('throttle:10,1')->name('events.extra-person.verify');
 // Waiver & Race Guide Intermediate Page Routes
 Route::match(['get', 'post'], '/events/{event:slug}/waiver', [EventController::class, 'showWaiver'])->name('events.waiver');
 Route::post('/events/{event:slug}/waiver-accept', [EventController::class, 'acceptWaiver'])->name('events.waiver.accept');
 Route::post('/events/{event:slug}/race-guide-accept', [EventController::class, 'acceptRaceGuide'])->name('events.race_guide.accept');
-
+Route::get('/deals', [EventController::class, 'deals'])->name('deals.index');
+Route::get('/deals/{event}', [EventController::class, 'extraPerson'])->name('deals.show');
 // Promo Code Verification API Route
 Route::get('/api/check-promo', function (Request $request) {
     $code = strtoupper(trim($request->query('code')));
@@ -102,6 +107,20 @@ Route::prefix('admin')->name('admin.')->middleware(['auth:admin', 'restrict.even
     
     // Event Routes
     Route::get('/events', [AdminEventController::class, 'index'])->name('events.index');
+
+    // Extra Person Settings
+    Route::get(
+        '/events/{event:slug}/extra-person',
+        [AdminEventController::class, 'extraPersonSettings']
+    )->name('events.extra-person');
+
+    Route::put(
+        '/events/{event:slug}/extra-person',
+        [AdminEventController::class, 'updateExtraPersonSettings']
+    )->name('events.extra-person.update');
+
+    
+
     Route::get('/events/create', [AdminEventController::class, 'create'])->name('events.create');
     Route::post('/events', [AdminEventController::class, 'store'])->name('events.store');
     Route::get('/events/{event:slug}/edit', [AdminEventController::class, 'edit'])->name('events.edit');
@@ -158,3 +177,12 @@ Route::get('/preview-ticket-email', function () {
     }
     return view('emails.ticket_notification', ['attendee' => $attendee]);
 });
+
+Route::get('/lang/{locale}', function (string $locale) {
+    abort_unless(in_array($locale, ['en', 'my']), 404);
+    session(['locale' => $locale]);
+    return back();
+})->name('lang');
+
+// Lucky Draw (public + admin)
+require __DIR__.'/lucky_draw.php';

@@ -1,6 +1,6 @@
 @extends('layouts.master')
 
-@section('title', 'Event Consent & Waiver - ' . $event->title)
+@section('title', __('Event Consent & Waiver') . ' - ' . $event->title)
 
 @section('content')
 
@@ -11,10 +11,10 @@
     $participants = collect($attendees ?? [])->pluck('full_name')->filter()->values();
 
     $documents = array_filter([
-        ['file' => $event->english_waiver,  'title' => 'English waiver'],
-        ['file' => $event->burmese_waiver,  'title' => 'Burmese waiver'],
-        ['file' => $event->english_consent, 'title' => 'English consent form'],
-        ['file' => $event->burmese_consent, 'title' => 'Burmese consent form'],
+        ['file' => $event->english_waiver,  'title' => __('English waiver')],
+        ['file' => $event->burmese_waiver,  'title' => __('Burmese waiver')],
+        ['file' => $event->english_consent, 'title' => __('English consent form')],
+        ['file' => $event->burmese_consent, 'title' => __('Burmese consent form')],
     ], fn ($doc) => ! empty($doc['file']));
 @endphp
 
@@ -28,35 +28,35 @@
 
         <div class="container">
 
-            <a href="{{ route('events.show', $event) }}" class="ww-back">
+            <a href="{{ route(in_array(request('registration_type'), ['extra_person', 'bundle'], true) ? 'deals.show' : 'events.show', $event) }}" class="ww-back">
                 <i class="fas fa-chevron-left" aria-hidden="true"></i>
-                <span>Back to event</span>
+                <span>{{ __('Back to event') }}</span>
             </a>
 
-            <ol class="ww-steps" aria-label="Registration progress">
+            <ol class="ww-steps" aria-label="{{ __('Registration progress') }}">
 
                 <li class="is-done">
                     <span class="ww-steps__n" aria-hidden="true"><i class="fas fa-check"></i></span>
-                    Tickets
+                    {{ __('Tickets') }}
                 </li>
 
                 <li class="is-done">
                     <span class="ww-steps__n" aria-hidden="true"><i class="fas fa-check"></i></span>
-                    Participant details
+                    {{ __('Participant details') }}
                 </li>
 
                 <li class="is-current" aria-current="step">
                     <span class="ww-steps__n" aria-hidden="true">3</span>
-                    Waiver
+                    {{ __('Waiver') }}
                 </li>
 
             </ol>
 
-            <h1 class="ww-title">Review and accept the waiver</h1>
+            <h1 class="ww-title">{{ __('Review and accept the waiver') }}</h1>
 
             <p class="ww-lead">
-                Read the event documents and terms below, then confirm to continue
-                your registration for <strong>{{ $event->title }}</strong>.
+                {{ __('Read the event documents and terms below, then confirm to continue') }}
+                {!! __('your registration for :title.', ['title' => '<strong>' . e($event->title) . '</strong>']) !!}
             </p>
 
         </div>
@@ -89,7 +89,7 @@
                             </span>
 
                             <div>
-                                <h2>Please fix the following</h2>
+                                <h2>{{ __('Please fix the following') }}</h2>
 
                                 <ul>
                                     @foreach ($errors->all() as $error)
@@ -105,11 +105,11 @@
                     {{-- DOCUMENTS --}}
                     <section aria-labelledby="ww-docs-title">
 
-                        <h2 class="ww-h" id="ww-docs-title">Event documents</h2>
+                        <h2 class="ww-h" id="ww-docs-title">{{ __('Event documents') }}</h2>
 
                         @if(count($documents))
 
-                            <p class="ww-sub">Each one opens as a PDF in a new tab.</p>
+                            <p class="ww-sub">{{ __('Each one opens as a PDF in a new tab.') }}</p>
 
                             <div class="ww-docs">
 
@@ -126,7 +126,7 @@
 
                                         <span class="ww-doc__text">
                                             <span class="ww-doc__title">{{ $doc['title'] }}</span>
-                                            <span class="ww-doc__meta">PDF, opens in a new tab</span>
+                                            <span class="ww-doc__meta">{{ __('PDF, opens in a new tab') }}</span>
                                         </span>
 
                                         <i class="fas fa-chevron-right ww-doc__go" aria-hidden="true"></i>
@@ -138,8 +138,7 @@
                         @else
 
                             <p class="ww-sub">
-                                The organiser hasn't uploaded any documents for this event.
-                                The terms below apply.
+                                {{ __('The organiser hasn\'t uploaded any documents for this event. The terms below apply.') }}
                             </p>
 
                         @endif
@@ -150,30 +149,28 @@
                     {{-- TERMS --}}
                     <section aria-labelledby="ww-terms-title" class="ww-terms">
 
-                        <h2 class="ww-h" id="ww-terms-title">Terms in short</h2>
+                        <h2 class="ww-h" id="ww-terms-title">{{ __('Terms in short') }}</h2>
 
                         <ul class="ww-rules">
 
                             <li>
                                 <i class="fas fa-check" aria-hidden="true"></i>
                                 <span>
-                                    Follow the event guidelines and the marshals' instructions at all times.
+                                    {{ __('Follow the event guidelines and the marshals\' instructions at all times.') }}
                                 </span>
                             </li>
 
                             <li>
                                 <i class="fas fa-check" aria-hidden="true"></i>
                                 <span>
-                                    Registrations are non-refundable and non-transferable under any circumstances.
+                                    {{ __('Registrations are non-refundable and non-transferable under any circumstances.') }}
                                 </span>
                             </li>
 
                             <li>
                                 <i class="fas fa-check" aria-hidden="true"></i>
                                 <span>
-                                    By agreeing below, you release the event organisers from liability for injury
-                                    or loss of property during participation, and you consent to media and data
-                                    processing terms where they apply.
+                                    {{ __('By agreeing below, you release the event organisers from liability for injury or loss of property during participation, and you consent to media and data processing terms where they apply.') }}
                                 </span>
                             </li>
 
@@ -264,8 +261,7 @@
                                 >
 
                                 <label class="form-check-label" for="agree_waiver">
-                                    I have read, understood and agree to the event rules, safety terms, waivers and
-                                    any consent forms, in English or Burmese.
+                                    {{ __('I have read, understood and agree to the event rules, safety terms, waivers and any consent forms, in English or Burmese.') }}
                                 </label>
 
                             </div>
@@ -276,9 +272,9 @@
                         {{-- ACTIONS --}}
                         <div class="ww-actions">
 
-                            <a href="{{ route('events.show', $event) }}" class="ww-btn ww-btn--outline">
+                            <a href="{{ route(in_array(request('registration_type'), ['extra_person', 'bundle'], true) ? 'deals.show' : 'events.show', $event) }}" class="ww-btn ww-btn--outline">
                                 <i class="fas fa-chevron-left" aria-hidden="true"></i>
-                                <span>Back to event</span>
+                                <span>{{ __('Back to event') }}</span>
                             </a>
 
                             <button
@@ -288,13 +284,13 @@
                                 aria-describedby="waiver-hint"
                                 disabled
                             >
-                                <span>Continue to registration</span>
+                                <span>{{ __('Continue to registration') }}</span>
                                 <i class="fas fa-chevron-right" aria-hidden="true"></i>
                             </button>
 
                         </div>
 
-                        <p class="ww-hint" id="waiver-hint">Tick the box above to continue.</p>
+                        <p class="ww-hint" id="waiver-hint">{{ __('Tick the box above to continue.') }}</p>
 
                     </form>
 
@@ -305,11 +301,11 @@
                      SUMMARY TICKET
                 ================================================== --}}
 
-                <aside class="ww-ticket" aria-label="Your registration">
+                <aside class="ww-ticket" aria-label="{{ __('Your registration') }}">
 
                     <div class="ww-ticket__top">
 
-                        <p class="ww-ticket__label">You're registering for</p>
+                        <p class="ww-ticket__label">{{ __('You\'re registering for') }}</p>
 
                         <h2 class="ww-ticket__title">{{ $event->title }}</h2>
 
@@ -319,7 +315,7 @@
                                 <div class="ww-fact">
                                     <span class="ww-fact__icon" aria-hidden="true"><i class="fas fa-calendar-alt"></i></span>
                                     <div>
-                                        <dt>Date</dt>
+                                        <dt>{{ __('Date') }}</dt>
                                         <dd>{{ $date->format('D, d M Y') }}@if($hasTime), {{ $date->format('g:i A') }}@endif</dd>
                                     </div>
                                 </div>
@@ -329,7 +325,7 @@
                                 <div class="ww-fact">
                                     <span class="ww-fact__icon" aria-hidden="true"><i class="fas fa-map-marker-alt"></i></span>
                                     <div>
-                                        <dt>Location</dt>
+                                        <dt>{{ __('Location') }}</dt>
                                         <dd>{{ $event->location }}</dd>
                                     </div>
                                 </div>
@@ -344,7 +340,7 @@
                     <div class="ww-ticket__bottom">
 
                         <p class="ww-ticket__label">
-                            {{ $participants->count() === 1 ? '1 participant' : $participants->count() . ' participants' }}
+                            {{ $participants->count() === 1 ? __('1 participant') : __(':count participants', ['count' => $participants->count()]) }}
                         </p>
 
                         @if($participants->isNotEmpty())
@@ -360,7 +356,7 @@
 
                         <p class="ww-note">
                             <i class="fas fa-lock" aria-hidden="true"></i>
-                            <span>Your details are passed securely to the next step once you accept.</span>
+                            <span>{{ __('Your details are passed securely to the next step once you accept.') }}</span>
                         </p>
 
                     </div>
@@ -1090,7 +1086,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (form) {
         form.addEventListener('submit', function () {
             proceedBtn.disabled = true;
-            if (label) label.textContent = 'Please wait…';
+            if (label) label.textContent = @json(__('Please wait…'));
         });
     }
 

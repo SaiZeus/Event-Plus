@@ -5,45 +5,37 @@
 
     $groups = [
         'live' => [
-            'tab'        => 'Live now',
-            'chip'       => 'Live now',
+            'tab'        => __('Live now'),
+            'chip'       => __('Live now'),
             'events'     => $live,
             'fallback'   => 'group/1.jpg',
-            'emptyTitle' => 'Nothing is live right now',
-            'emptyText'  => 'Events show up here while they are taking place.',
+            'emptyTitle' => __('Nothing is live right now'),
+            'emptyText'  => __('Events show up here while they are taking place.'),
             'emptyTo'    => count($upcoming) ? 'upcoming' : null,
-            'emptyBtn'   => 'See upcoming events',
+            'emptyBtn'   => __('See upcoming events'),
         ],
         'upcoming' => [
-            'tab'        => 'Upcoming',
-            'chip'       => 'Upcoming',
+            'tab'        => __('Upcoming'),
+            'chip'       => __('Upcoming'),
             'events'     => $upcoming,
             'fallback'   => 'group/2.jpg',
-            'emptyTitle' => 'No upcoming events yet',
-            'emptyText'  => "New events appear here as soon as they're published.",
+            'emptyTitle' => __('No upcoming events yet'),
+            'emptyText'  => __("New events appear here as soon as they're published."),
             'emptyTo'    => null,
             'emptyBtn'   => null,
         ],
         'past' => [
-            'tab'        => 'Past',
-            'chip'       => 'Ended',
+            'tab'        => __('Past'),
+            'chip'       => __('Ended'),
             'events'     => $past,
             'fallback'   => 'group/3.jpg',
-            'emptyTitle' => 'No past events yet',
-            'emptyText'  => 'Finished events are kept here so you can look back at them.',
+            'emptyTitle' => __('No past events yet'),
+            'emptyText'  => __('Finished events are kept here so you can look back at them.'),
             'emptyTo'    => null,
             'emptyBtn'   => null,
         ],
     ];
 
-    // Open on the first tab that has something in it
-    $defaultTab = 'upcoming';
-    foreach ($groups as $key => $group) {
-        if (count($group['events'])) {
-            $defaultTab = $key;
-            break;
-        }
-    }
 @endphp
 
 <section class="ov" id="events-section">
@@ -57,53 +49,23 @@
         <div class="ov__head">
 
             <div>
-                <h2 class="ov__title">Find your next event</h2>
+                <h2 class="ov__title">{{ __('Find your next event') }}</h2>
                 <p class="ov__lead">
-                    See what's on right now, what's coming up, and what you missed.
+                    {{ __("See what's on right now, what's coming up, and what you missed.") }}
                 </p>
             </div>
 
             <div class="ov-search">
-                <label for="ov-search" class="visually-hidden">Search events</label>
+                <label for="ov-search" class="visually-hidden">{{ __('Search events') }}</label>
                 <i class="fas fa-search" aria-hidden="true"></i>
                 <input
                     type="search"
                     id="ov-search"
-                    placeholder="Search by name or location"
+                    placeholder="{{ __('Search by name or location') }}"
                     autocomplete="off"
                     enterkeyhint="search"
                 >
             </div>
-
-        </div>
-
-
-        {{-- =====================================================
-             TABS
-        ====================================================== --}}
-
-        <div class="ov-tabs" role="tablist" aria-label="Event categories">
-
-            @foreach($groups as $key => $group)
-                <button
-                    type="button"
-                    class="ov-tab"
-                    role="tab"
-                    id="ov-tab-{{ $key }}"
-                    data-tab="{{ $key }}"
-                    aria-controls="ov-panel-{{ $key }}"
-                    aria-selected="{{ $key === $defaultTab ? 'true' : 'false' }}"
-                    tabindex="{{ $key === $defaultTab ? '0' : '-1' }}"
-                >
-                    @if($key === 'live' && count($group['events']))
-                        <span class="ov-tab__dot" aria-hidden="true"></span>
-                    @endif
-
-                    <span>{{ $group['tab'] }}</span>
-
-                    <span class="ov-tab__count">{{ count($group['events']) }}</span>
-                </button>
-            @endforeach
 
         </div>
 
@@ -114,15 +76,15 @@
 
         @foreach($groups as $key => $group)
 
-            <div
-                class="ov-panel"
-                role="tabpanel"
-                id="ov-panel-{{ $key }}"
-                data-panel="{{ $key }}"
-                aria-labelledby="ov-tab-{{ $key }}"
-                tabindex="0"
-                {{ $key === $defaultTab ? '' : 'hidden' }}
-            >
+            <div class="ov-panel" data-panel="{{ $key }}" id="ov-panel-{{ $key }}">
+
+                <h3 class="ov-row__title" id="ov-title-{{ $key }}">
+                    @if($key === 'live' && count($group['events']))
+                        <span class="ov-tab__dot" aria-hidden="true"></span>
+                    @endif
+                    {{ $group['tab'] }}
+                    <span class="ov-tab__count">{{ count($group['events']) }}</span>
+                </h3>
 
                 @if(count($group['events']))
 
@@ -171,7 +133,7 @@
                                             @if($date)
                                                 <time class="ov-date" datetime="{{ $date->format('Y-m-d') }}">
                                                     <b>{{ $date->format('d') }}</b>
-                                                    <span>{{ $date->format('M') }}</span>
+                                                    <span>{{ $date->translatedFormat('M') }}</span>
                                                 </time>
                                             @endif
 
@@ -187,7 +149,7 @@
                                                     <li>
                                                         <i class="fas fa-calendar-alt" aria-hidden="true"></i>
                                                         <span>
-                                                            {{ $date->format('D, d M Y') }}
+                                                            {{ $date->translatedFormat('D, d M Y') }}
                                                             @if($key === 'upcoming' && $date->isFuture())
                                                                 <em>({{ $date->diffForHumans() }})</em>
                                                             @endif
@@ -205,7 +167,7 @@
                                                 @if($event->creator_name)
                                                     <li>
                                                         <i class="fas fa-user" aria-hidden="true"></i>
-                                                        <span>Organised by {{ $event->creator_name }}</span>
+                                                        <span>{{ __('Organised by :name', ['name' => $event->creator_name]) }}</span>
                                                     </li>
                                                 @endif
 
@@ -225,7 +187,7 @@
 
                                             <a href="{{ route('events.show', $event) }}" class="ov-card__link">
                                                 <span>
-                                                    View event
+                                                    {{ __('View event') }}
                                                     <span class="visually-hidden">: {{ $event->title }}</span>
                                                 </span>
                                                 <span class="ov-card__go" aria-hidden="true">
@@ -246,9 +208,9 @@
                     </div>
 
                     <div class="ov-nomatch" hidden>
-                        <h3>No matches for “<span data-ov-q></span>”</h3>
-                        <p>Check the spelling, try a shorter search, or look in another tab.</p>
-                        <button type="button" class="ov-btn" data-ov-clear>Clear search</button>
+                        <h3>{!! __('No matches for “:term”', ['term' => '<span data-ov-q></span>']) !!}</h3>
+                        <p>{{ __('Check the spelling, try a shorter search, or look in another row.') }}</p>
+                        <button type="button" class="ov-btn" data-ov-clear>{{ __('Clear search') }}</button>
                     </div>
 
                 @else
@@ -369,90 +331,40 @@
 }
 
 
-/* ---------- Tabs ---------- */
+/* ---------- Rows ---------- */
 
-.ov-tabs {
+.ov-panel {
+    scroll-margin-top: 90px;
+}
+
+.ov-panel + .ov-panel {
+    margin-top: 3.5rem;
+}
+
+.ov-row__title {
     display: flex;
-    gap: 0.25rem;
-    width: max-content;
-    max-width: 100%;
-    margin-bottom: 2rem;
-    padding: 0.3rem;
-    overflow-x: auto;
-    border-radius: 999px;
-    background: #f1edfb;
-    scrollbar-width: none;
-    -webkit-overflow-scrolling: touch;
-}
-
-.ov-tabs::-webkit-scrollbar {
-    display: none;
-}
-
-.ov-tab {
-    display: inline-flex;
     align-items: center;
-    gap: 0.55rem;
-    padding: 0.65rem 1.15rem;
-    border: 0;
-    border-radius: 999px;
-    background: transparent;
-    color: #4b4563;
-    font-size: 1rem;
-    font-weight: 600;
-    line-height: 1;
-    white-space: nowrap;
-    cursor: pointer;
-    transition: background-color 0.2s ease, color 0.2s ease;
-}
-
-.ov-tab:hover {
-    color: var(--ov-ink);
-}
-
-.ov-tab[aria-selected="true"] {
-    background: var(--ov-ink);
-    color: #fff;
-}
-
-.ov-tab:focus-visible {
-    outline: 3px solid var(--ov-violet);
-    outline-offset: 2px;
+    gap: 0.65rem;
+    margin: 0 0 1.25rem;
+    font-family: var(--ov-display);
+    font-size: 1.6rem;
+    font-weight: 800;
 }
 
 .ov-tab__count {
-    min-width: 1.5rem;
-    padding: 0.2rem 0.45rem;
+    min-width: 1.7rem;
+    padding: 0.2rem 0.5rem;
     border-radius: 999px;
-    background: rgba(23, 18, 43, 0.09);
-    font-size: 0.8rem;
+    background: #f1edfb;
+    font-size: 0.85rem;
     text-align: center;
 }
 
-.ov-tab[aria-selected="true"] .ov-tab__count {
-    background: rgba(255, 255, 255, 0.2);
-}
-
 .ov-tab__dot {
-    width: 0.5rem;
-    height: 0.5rem;
+    width: 0.65rem;
+    height: 0.65rem;
     border-radius: 50%;
     background: var(--ov-live);
-}
-
-.ov-panel:focus-visible {
-    outline: 3px solid var(--ov-violet);
-    outline-offset: 6px;
-    border-radius: 12px;
-}
-
-.ov-panel.is-entering {
-    animation: ov-in 0.35s ease-out;
-}
-
-@keyframes ov-in {
-    from { opacity: 0; transform: translateY(10px); }
-    to   { opacity: 1; transform: none; }
 }
 
 
@@ -764,15 +676,6 @@
         max-width: none;
     }
 
-    .ov-tabs {
-        width: 100%;
-    }
-
-    .ov-tab {
-        flex: 1 0 auto;
-        justify-content: center;
-    }
-
 }
 
 
@@ -806,64 +709,15 @@ document.addEventListener('DOMContentLoaded', function () {
     var root = document.getElementById('events-section');
     if (!root) return;
 
-    var tabs   = Array.prototype.slice.call(root.querySelectorAll('[role="tab"]'));
-    var panels = Array.prototype.slice.call(root.querySelectorAll('[role="tabpanel"]'));
     var input  = document.getElementById('ov-search');
 
-    /* ---------- Tabs ---------- */
+    var panels = Array.prototype.slice.call(root.querySelectorAll('.ov-panel'));
 
-    function select(key, moveFocus) {
-
-        tabs.forEach(function (tab) {
-            var on = tab.getAttribute('data-tab') === key;
-            tab.setAttribute('aria-selected', on ? 'true' : 'false');
-            tab.tabIndex = on ? 0 : -1;
-            if (on && moveFocus) tab.focus();
-        });
-
-        panels.forEach(function (panel) {
-            var on = panel.getAttribute('data-panel') === key;
-
-            if (on && panel.hidden) {
-                panel.classList.remove('is-entering');
-                void panel.offsetWidth;
-                panel.classList.add('is-entering');
-            }
-
-            panel.hidden = !on;
-        });
-    }
-
-    panels.forEach(function (panel) {
-        panel.addEventListener('animationend', function () {
-            panel.classList.remove('is-entering');
-        });
-    });
-
-    tabs.forEach(function (tab, index) {
-
-        tab.addEventListener('click', function () {
-            select(tab.getAttribute('data-tab'), false);
-        });
-
-        tab.addEventListener('keydown', function (e) {
-            var next = null;
-
-            if (e.key === 'ArrowRight') next = (index + 1) % tabs.length;
-            if (e.key === 'ArrowLeft')  next = (index - 1 + tabs.length) % tabs.length;
-            if (e.key === 'Home')       next = 0;
-            if (e.key === 'End')        next = tabs.length - 1;
-
-            if (next !== null) {
-                e.preventDefault();
-                select(tabs[next].getAttribute('data-tab'), true);
-            }
-        });
-    });
-
+    /* "See upcoming events" scrolls down to that row */
     root.querySelectorAll('[data-ov-tab]').forEach(function (button) {
         button.addEventListener('click', function () {
-            select(button.getAttribute('data-ov-tab'), false);
+            var row = document.getElementById('ov-panel-' + button.getAttribute('data-ov-tab'));
+            if (row) row.scrollIntoView({ behavior: 'smooth', block: 'start' });
         });
     });
 
@@ -887,7 +741,7 @@ document.addEventListener('DOMContentLoaded', function () {
             });
 
             var count = root.querySelector(
-                '#ov-tab-' + panel.getAttribute('data-panel') + ' .ov-tab__count'
+                '#ov-title-' + panel.getAttribute('data-panel') + ' .ov-tab__count'
             );
             if (count) count.textContent = shown;
 
