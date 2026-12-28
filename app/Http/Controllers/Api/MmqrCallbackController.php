@@ -131,54 +131,22 @@ class MmqrCallbackController extends Controller
                     ]);
                 }
 
-                /*
-                 * IMPORTANT:
-                 * If the five-minute timeout already failed this order,
-                 * a late successful bank payment must NOT issue tickets
-                 * or confirm T-shirt reservations.
-                 *
-                 * Flag it for manual refund/reconciliation instead.
-                 */
-                if (in_array(
-                    $currentStatus,
-                    ['failed', 'expired', 'refund_required'],
-                    true
-                )) {
-                    if ($currentStatus !== 'refund_required') {
-                        $order->payment_status = 'refund_required';
-
-                        if ($request->filled('transactionId')) {
-                            $order->bank_transaction_id =
-                                $request->input('transactionId');
-                        }
-
-                        $order->save();
-
-                        Log::critical(
-                            'MMQR successful payment received after order expiry. Manual refund required.',
-                            [
-                                'order_number' => $referenceNo,
-                                'qr_reference_no' => $qrReferenceNo,
-                                'transaction_id' => $order->bank_transaction_id,
-                                'amount' => $amount,
-                                'currency' => $currency,
-                            ]
-                        );
-                    } else {
-                        Log::warning(
-                            'Repeated MMQR success callback for refund-required order.',
-                            [
-                                'order_number' => $referenceNo,
-                                'qr_reference_no' => $qrReferenceNo,
-                                'transaction_id' => $request->input('transactionId'),
-                            ]
-                        );
-                    }
+                // The 5-minute timeout already failed this order and released
+                // its T-shirt stock. It stays failed and gets no ticket.
+                // Log the bank details so the payment can be traced.
+                if ($currentStatus === 'failed') {
+                    Log::critical('MMQR payment received after order timeout', [
+                        'order_number' => $referenceNo,
+                        'qr_reference_no' => $qrReferenceNo,
+                        'transaction_id' => $request->input('transactionId'),
+                        'amount' => $amount,
+                        'currency' => $currency,
+                    ]);
 
                     return response()->json([
                         'qrReferenceNo' => $qrReferenceNo,
                         'returnCode' => '0007',
-                        'message' => 'Payment received after order expiry. Manual reconciliation is required.',
+                        'message' => 'Payment received after order expiry.',
                     ]);
                 }
 
