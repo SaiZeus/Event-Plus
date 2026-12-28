@@ -6,33 +6,49 @@ use App\Models\Event;
 use App\Models\Order;
 use App\Models\Attendee;
 use App\Models\TicketCategory;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class AdminController extends Controller
 {
-    public function dashboard()
+    public function dashboard(Request $request)
     {
         // Reusable payment status filter
         $paidFilter = function ($query) {
             $query->whereRaw("LOWER(payment_status) IN ('paid', 'approved', 'completed')");
         };
 
-        // 1. Total Revenue
+        // Event selector: one event at a time, live events first
+        $events = Event::orderByRaw("CASE LOWER(status) WHEN 'live' THEN 0 WHEN 'upcoming' THEN 1 ELSE 2 END")
+            ->orderByDesc('event_date')
+            ->get();
+
+        $selectedEvent = $events->firstWhere('id', (int) $request->query('event')) ?? $events->first();
+        $eventId = $selectedEvent->id ?? 0;
+
+        $inEvent = function ($query) use ($eventId) {
+            $query->where('event_id', $eventId);
+        };
+
+        // Orders of this event. Orders without event_id are matched by their attendees.
+        $eventOrders = function ($query) use ($eventId, $inEvent) {
+            $query->where('event_id', $eventId)
+                ->orWhere(function ($q) use ($inEvent) {
+                    $q->whereNull('event_id')
+                        ->whereHas('attendees.ticketCategory', $inEvent);
+                });
+        };
+
+        // 1. Revenue
         $totalRevenue = Order::where($paidFilter)
-            ->where("order_number", "!=", "ORD-XA9ZET4Q")
-            ->where(function ($query) {
-                $query->whereHas('event')
-                      ->orWhereHas('attendees.ticketCategory.event');
-            })
+            ->where('order_number', '!=', 'ORD-XA9ZET4Q')
+            ->where($eventOrders)
             ->sum('total_amount');
 
-        // 2. Total Tickets Sold
+        // 2. Tickets Sold
         $totalTicketsSold = Attendee::whereHas('order', $paidFilter)
-            ->whereHas('ticketCategory.event')
+            ->whereHas('ticketCategory', $inEvent)
             ->count();
-
-        // 3. Active Events Count
-        $activeEventsCount = Event::whereIn('status', ['upcoming', 'live'])->count();
 
         // 4. Runner Leaderboard with Purchased Events Details & Pagination
         $loyaltyRunners = Attendee::select(
@@ -42,16 +58,17 @@ class AdminController extends Controller
                 DB::raw('count(*) as ticket_count')
             )
             ->whereHas('order', $paidFilter)
-            ->whereHas('ticketCategory.event') // Ensures deleted events are excluded
+            ->whereHas('ticketCategory', $inEvent)
             ->groupBy('email')
             ->orderBy('ticket_count', 'desc')
-            ->paginate(15);
+            ->paginate(15)
+            ->withQueryString();
 
         // Attach purchased event list to each runner for modal display
         foreach ($loyaltyRunners as $runner) {
             $runner->purchased_events = Attendee::where('email', $runner->email)
                 ->whereHas('order', $paidFilter)
-                ->whereHas('ticketCategory.event')
+                ->whereHas('ticketCategory', $inEvent)
                 ->with(['ticketCategory.event', 'order'])
                 ->get()
                 ->groupBy(function ($att) {
@@ -77,26 +94,13 @@ class AdminController extends Controller
 
         // 5. Recent Orders
         $recentOrders = Order::with(['attendees', 'event'])
+            ->where($eventOrders)
             ->latest()
             ->take(5)
             ->get();
 
-        // 6. Revenue Breakdown per Event
-        $eventRevenueBreakdown = Event::all()->map(function ($event) use ($paidFilter) {
-            $event->real_revenue = Order::where($paidFilter)
-                ->where("order_number", "!=", "ORD-XA9ZET4Q")
-                ->where(function ($q) use ($event) {
-                    $q->where('event_id', $event->id)
-                      ->orWhereHas('attendees.ticketCategory', function ($sub) use ($event) {
-                          $sub->where('event_id', $event->id);
-                      });
-                })
-                ->sum('total_amount');
-            return $event;
-        });
-
-        // 7. Ticket Category Breakdown
-        $categoryTicketBreakdown = TicketCategory::with('event')
+        // 6. Ticket Category Breakdown
+        $categoryTicketBreakdown = TicketCategory::where('event_id', $eventId)
             ->get()
             ->map(function ($cat) use ($paidFilter) {
                 $cat->paid_tickets_count = Attendee::where('ticket_category_id', $cat->id)
@@ -106,12 +110,12 @@ class AdminController extends Controller
             });
 
         return view('admin.dashboard', compact(
+            'events',
+            'selectedEvent',
             'totalRevenue',
             'totalTicketsSold',
-            'activeEventsCount',
             'loyaltyRunners',
             'recentOrders',
-            'eventRevenueBreakdown',
             'categoryTicketBreakdown'
         ));
     }

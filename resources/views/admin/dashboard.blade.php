@@ -35,6 +35,13 @@
     }
     .ep-date-pill i { color: var(--ep-purple); }
 
+    /* ---------- Event selector ---------- */
+    .ep-events { display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 10px; margin-bottom: 12px; }
+    .ep-event { flex: 0 0 auto; max-width: 260px; padding: 11px 16px; border: 1px solid var(--ep-border); border-radius: 12px; background: #fff; color: var(--ep-text); text-decoration: none; }
+    .ep-event strong { display: block; margin-bottom: 6px; font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ep-event:hover { border-color: #c4b5fd; color: var(--ep-text); text-decoration: none; }
+    .ep-event.active { border-color: var(--ep-purple); background: var(--ep-purple-soft); box-shadow: 0 0 0 1px var(--ep-purple); }
+
     /* ---------- Stat cards ---------- */
     .ep-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 22px; }
     .ep-stat {
@@ -217,31 +224,8 @@
         ];
     })->values();
 
-    // ---- Revenue data ----
-    $revRows  = collect($eventRevenueBreakdown)->sortByDesc('real_revenue')->values();
-    $revTotal = $revRows->sum('real_revenue');
-    $revCounts = [
-        'all'  => $revRows->count(),
-        'live' => $revRows->filter(fn ($r) => strtolower($r->status) === 'live')->count(),
-        'past' => $revRows->filter(fn ($r) => strtolower($r->status) === 'past')->count(),
-    ];
-
-    // ---- Ticket data (grouped per event, per category) ----
-    $ticketGroups = collect($categoryTicketBreakdown)
-        ->groupBy(fn ($c) => optional($c->event)->id ?? 'na')
-        ->map(fn ($cats) => [
-            'title'  => optional($cats->first()->event)->title ?? 'N/A',
-            'status' => strtolower(optional($cats->first()->event)->status ?? 'unknown'),
-            'total'  => $cats->sum('paid_tickets_count'),
-            'cats'   => $cats,
-        ])
-        ->sortByDesc('total')
-        ->values();
-    $ticketCounts = [
-        'all'  => $ticketGroups->count(),
-        'live' => $ticketGroups->where('status', 'live')->count(),
-        'past' => $ticketGroups->where('status', 'past')->count(),
-    ];
+    // ---- Ticket data (selected event) ----
+    $cats = collect($categoryTicketBreakdown);
 
     $avgPerTicket = $totalTicketsSold > 0 ? round($totalRevenue / $totalTicketsSold) : 0;
 @endphp
@@ -251,22 +235,32 @@
     {{-- ===== Header ===== --}}
     <div class="ep-head">
         <div>
-            <h2>Dashboard</h2>
-            <p>Registrations, ticket sales and revenue at a glance.</p>
+            <h2>{{ $selectedEvent->title ?? 'Dashboard' }}</h2>
+            <p>Choose an event to see its sales, revenue and runners.</p>
         </div>
         <span class="ep-date-pill"><i class="fa-regular fa-calendar"></i> {{ now()->format('l, M d, Y') }}</span>
     </div>
 
+    {{-- ===== Event selector ===== --}}
+    <nav class="ep-events" aria-label="Events">
+        @foreach($events as $ev)
+            @php $st = strtolower($ev->status); $isActive = optional($selectedEvent)->id === $ev->id; @endphp
+            <a href="{{ request()->url() }}?event={{ $ev->id }}" class="ep-event {{ $isActive ? 'active' : '' }}" @if($isActive) aria-current="page" @endif>
+                <strong title="{{ $ev->title }}">{{ $ev->title }}</strong>
+                <span class="ep-badge {{ $st }}"><i></i>{{ ucfirst($st) }}</span>
+            </a>
+        @endforeach
+    </nav>
+
     {{-- ===== Stats ===== --}}
     <div class="ep-stats">
-        <button type="button" class="ep-stat" onclick="openModal('revenueModal')">
+        <div class="ep-stat">
             <div class="ep-stat-top">
                 <div class="ep-stat-icon green"><i class="fa-solid fa-sack-dollar"></i></div>
-                <span class="ep-stat-link">Breakdown <i class="fa-solid fa-arrow-right"></i></span>
             </div>
-            <p class="ep-stat-label">Total revenue</p>
+            <p class="ep-stat-label">Revenue</p>
             <h3 class="ep-stat-value">{{ number_format($totalRevenue) }} <small>MMK</small></h3>
-        </button>
+        </div>
 
         <button type="button" class="ep-stat" onclick="openModal('ticketsModal')">
             <div class="ep-stat-top">
@@ -279,11 +273,10 @@
 
         <div class="ep-stat">
             <div class="ep-stat-top">
-                <div class="ep-stat-icon amber"><i class="fa-solid fa-calendar-days"></i></div>
-                <span class="ep-stat-link"><i class="fa-solid fa-circle-check"></i> Running</span>
+                <div class="ep-stat-icon amber"><i class="fa-solid fa-users"></i></div>
             </div>
-            <p class="ep-stat-label">Active events</p>
-            <h3 class="ep-stat-value">{{ number_format($activeEventsCount) }}</h3>
+            <p class="ep-stat-label">Runners</p>
+            <h3 class="ep-stat-value">{{ number_format($loyaltyRunners->total()) }}</h3>
         </div>
 
         <div class="ep-stat">
@@ -300,7 +293,7 @@
         <div class="ep-toolbar">
             <div>
                 <h3>Runner Purchases</h3>
-                <p>Click a row to see the events a runner joined</p>
+                <p>Click a row to see what a runner bought for this event</p>
             </div>
             <div class="ep-search">
                 <i class="fa-solid fa-magnifying-glass"></i>
@@ -342,7 +335,7 @@
                             <td class="c"><span class="ep-pill">{{ $runner->ticket_count }}</span></td>
                             <td class="r">
                                 <button type="button" class="ep-btn" onclick="event.stopPropagation(); openRunner({{ $i }})">
-                                    <i class="fa-solid fa-calendar-check"></i> View events ({{ count($rd['events']) }})
+                                    <i class="fa-solid fa-calendar-check"></i> View purchase
                                 </button>
                             </td>
                         </tr>
@@ -350,7 +343,7 @@
                         <tr>
                             <td colspan="4" class="ep-empty">
                                 <i class="fa-solid fa-users-slash"></i>
-                                No paid orders registered yet.
+                                No paid orders for this event yet.
                             </td>
                         </tr>
                     @endforelse
@@ -413,107 +406,30 @@
     </div>
 </div>
 
-{{-- =========================================================
-     REVENUE MODAL
-========================================================== --}}
-<div class="ep-modal" id="revenueModal" role="dialog" aria-modal="true" aria-labelledby="revenueTitle">
-    <div class="ep-modal-box" data-tabs>
-        <div class="ep-modal-head">
-            <div>
-                <h3 id="revenueTitle"><i class="fa-solid fa-chart-column"></i> Revenue by event</h3>
-                <p class="ep-modal-sub">Sorted by highest revenue</p>
-            </div>
-            <button type="button" class="ep-x" onclick="closeModal('revenueModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-
-        <div class="ep-modal-tabs">
-            <button type="button" class="ep-tab active" data-filter="all">All <span class="n">{{ $revCounts['all'] }}</span></button>
-            <button type="button" class="ep-tab" data-filter="live">Live <span class="n">{{ $revCounts['live'] }}</span></button>
-            <button type="button" class="ep-tab" data-filter="past">Past <span class="n">{{ $revCounts['past'] }}</span></button>
-        </div>
-
-        <div class="ep-modal-body ep-scroll">
-            <table class="ep-table">
-                <thead>
-                    <tr>
-                        <th>Event</th>
-                        <th>Status</th>
-                        <th>Share</th>
-                        <th class="r">Revenue</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach($revRows as $item)
-                        @php
-                            $st    = strtolower($item->status);
-                            $share = $revTotal > 0 ? round($item->real_revenue / $revTotal * 100) : 0;
-                        @endphp
-                        <tr data-status="{{ $st }}" data-value="{{ $item->real_revenue }}" class="ep-filter-row">
-                            <td class="ep-strong">{{ $item->title }}</td>
-                            <td><span class="ep-badge {{ $st }}"><i></i>{{ $st === 'live' ? 'Live' : ucfirst($st) }}</span></td>
-                            <td>
-                                <div class="ep-share">
-                                    <div class="ep-bar"><div style="width: {{ $share }}%"></div></div>
-                                    <span>{{ $share }}%</span>
-                                </div>
-                            </td>
-                            <td class="r ep-money">{{ number_format($item->real_revenue) }} MMK</td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-            <div class="ep-tab-empty"><i class="fa-solid fa-calendar-xmark"></i> No revenue for this filter yet.</div>
-        </div>
-
-        <div class="ep-modal-foot">
-            <div><span class="ep-total-label">Total</span> <span class="ep-total-value"><span class="ep-tab-total">0</span> MMK</span></div>
-            <button type="button" class="ep-btn ep-btn-plain" onclick="closeModal('revenueModal')">Close</button>
-        </div>
-    </div>
-</div>
-
-{{-- =========================================================
-     TICKETS MODAL
-========================================================== --}}
+{{-- ===== TICKETS MODAL ===== --}}
 <div class="ep-modal" id="ticketsModal" role="dialog" aria-modal="true" aria-labelledby="ticketsTitle">
-    <div class="ep-modal-box" data-tabs>
+    <div class="ep-modal-box">
         <div class="ep-modal-head">
             <div>
-                <h3 id="ticketsTitle"><i class="fa-solid fa-ticket"></i> Tickets by event</h3>
-                <p class="ep-modal-sub">Paid tickets per category</p>
+                <h3 id="ticketsTitle"><i class="fa-solid fa-ticket"></i> Tickets by category</h3>
+                <p class="ep-modal-sub">{{ $selectedEvent->title ?? '' }}</p>
             </div>
             <button type="button" class="ep-x" onclick="closeModal('ticketsModal')" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
         </div>
-
-        <div class="ep-modal-tabs">
-            <button type="button" class="ep-tab active" data-filter="all">All <span class="n">{{ $ticketCounts['all'] }}</span></button>
-            <button type="button" class="ep-tab" data-filter="live">Live <span class="n">{{ $ticketCounts['live'] }}</span></button>
-            <button type="button" class="ep-tab" data-filter="past">Past <span class="n">{{ $ticketCounts['past'] }}</span></button>
-        </div>
-
         <div class="ep-modal-body">
-            @foreach($ticketGroups as $group)
-                <div class="ep-group ep-filter-row" data-status="{{ $group['status'] }}" data-value="{{ $group['total'] }}">
-                    <div class="ep-group-head">
-                        <div class="ep-group-title">
-                            {{ $group['title'] }}
-                            <span class="ep-badge {{ $group['status'] }}"><i></i>{{ $group['status'] === 'live' ? 'Live' : ucfirst($group['status']) }}</span>
-                        </div>
-                        <span class="ep-pill">{{ number_format($group['total']) }}</span>
+            <div class="ep-group">
+                @forelse($cats as $cat)
+                    <div class="ep-cat-line">
+                        <span>{{ $cat->name }}</span>
+                        <strong>{{ number_format($cat->paid_tickets_count) }}</strong>
                     </div>
-                    @foreach($group['cats'] as $cat)
-                        <div class="ep-cat-line">
-                            <span>{{ $cat->name }}</span>
-                            <strong>{{ number_format($cat->paid_tickets_count) }}</strong>
-                        </div>
-                    @endforeach
-                </div>
-            @endforeach
-            <div class="ep-tab-empty"><i class="fa-solid fa-ticket"></i> No tickets sold for this filter yet.</div>
+                @empty
+                    <p>No ticket categories for this event.</p>
+                @endforelse
+            </div>
         </div>
-
         <div class="ep-modal-foot">
-            <div><span class="ep-total-label">Total tickets</span> <span class="ep-total-value"><span class="ep-tab-total">0</span></span></div>
+            <div><span class="ep-total-label">Total tickets</span> <span class="ep-total-value">{{ number_format($totalTicketsSold) }}</span></div>
             <button type="button" class="ep-btn ep-btn-plain" onclick="closeModal('ticketsModal')">Close</button>
         </div>
     </div>
@@ -619,33 +535,6 @@
         openModal('runnerModal');
     };
 
-    /* ---------- Tabs inside Revenue / Tickets modals ---------- */
-    document.querySelectorAll('[data-tabs]').forEach(function (box) {
-        var tabs   = box.querySelectorAll('.ep-tab');
-        var items  = box.querySelectorAll('.ep-filter-row');
-        var total  = box.querySelector('.ep-tab-total');
-        var nothing = box.querySelector('.ep-tab-empty');
-
-        function apply(filter) {
-            var sum = 0, shown = 0;
-            items.forEach(function (it) {
-                var ok = filter === 'all' || it.dataset.status === filter;
-                it.style.display = ok ? '' : 'none';
-                if (ok) { sum += Number(it.dataset.value) || 0; shown++; }
-            });
-            total.textContent = fmt(sum);
-            nothing.style.display = shown ? 'none' : 'block';
-        }
-
-        tabs.forEach(function (tab) {
-            tab.addEventListener('click', function () {
-                tabs.forEach(function (t) { t.classList.remove('active'); });
-                tab.classList.add('active');
-                apply(tab.dataset.filter);
-            });
-        });
-        apply('all');
-    });
 })();
 </script>
 
