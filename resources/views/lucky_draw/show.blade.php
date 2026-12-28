@@ -31,11 +31,11 @@
                     <label>{{ __('Phone number') }} <input name="phone" type="tel" value="{{ old('phone') }}" autocomplete="tel" required></label>
                     <label>{{ __('Email') }} <input name="email" type="email" value="{{ old('email') }}" autocomplete="email" required></label>
                     @if ($draw->link_mode !== 'off')
-                        <label>{{ __('Link') }} {{ $draw->link_mode === 'optional' ? '(' . __('optional') . ')' : '' }}
+                        <label>{{ __('Facebook Link') }} {{ $draw->link_mode === 'optional' ? '(' . __('optional') . ')' : '' }}
                             <input name="link" type="url" placeholder="https://" value="{{ old('link') }}" @required($draw->link_mode === 'required')></label>
                     @endif
                     @if ($draw->photo_mode !== 'off')
-                        <label>{{ __('Photo') }} {{ $draw->photo_mode === 'optional' ? '(' . __('optional') . ')' : '' }}
+                        <label>{{ __('Running Record') }} {{ $draw->photo_mode === 'optional' ? '(' . __('optional') . ')' : '' }}
                             <input name="photo" type="file" accept="image/jpeg,image/png,image/webp" @required($draw->photo_mode === 'required')></label>
                     @endif
                     <button class="ld-btn" type="submit">{{ __('Send entry') }}</button>

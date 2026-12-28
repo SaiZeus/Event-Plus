@@ -686,6 +686,72 @@ class OrderTshirtFulfillmentService
     }
 
     /**
+     * Delete one attendee, returning their T-shirt to stock.
+     * The order is deleted too when no attendee is left.
+     */
+    public function deleteAttendee(Attendee $attendee): void
+    {
+        DB::transaction(function () use ($attendee) {
+            // Same lock order as elsewhere: order, stock, reservations.
+            $order = Order::whereKey($attendee->order_id)->lockForUpdate()->first();
+
+            $attendee = Attendee::with('ticketCategory.event')
+                ->lockForUpdate()
+                ->findOrFail($attendee->id);
+
+            $event = $attendee->ticketCategory?->event;
+            $size = strtoupper(trim((string) $attendee->tshirt_size));
+
+            if ($order && $event && $event->enable_tshirt && $size !== ''
+                && ! $this->extraPersonWithoutTshirt($attendee, $event)) {
+                $categoryId = $event->tshirt_inventory_mode === 'separate'
+                    ? $attendee->ticket_category_id
+                    : null;
+
+                $key = $this->groupKey($event->id, $categoryId, $size);
+
+                $stock = $this->lockStockRows([$key => [
+                    'event_id' => $event->id,
+                    'ticket_category_id' => $categoryId,
+                    'size' => $size,
+                ]])[$key];
+
+                $reservation = OrderTshirtReservation::where('order_id', $order->id)
+                    ->where('event_id', $event->id)
+                    ->where('size', $size)
+                    ->where('ticket_category_id', $categoryId) // null becomes IS NULL
+                    ->whereIn('status', ['reserved', 'confirmed'])
+                    ->lockForUpdate()
+                    ->first();
+
+                // Stock was deducted only for confirmed or backfilled T-shirts.
+                $deducted = $reservation
+                    ? $reservation->status === 'confirmed'
+                    : $attendee->tshirt_fulfillment_status === 'fulfilled';
+
+                if ($deducted) {
+                    $stock?->increment('quantity');
+                }
+
+                if ($reservation) {
+                    if ($reservation->quantity > 1) {
+                        $reservation->decrement('quantity');
+                    } else {
+                        $reservation->delete();
+                    }
+                }
+            }
+
+            $attendee->delete();
+
+            if ($order && ! $order->attendees()->exists()) {
+                OrderTshirtReservation::where('order_id', $order->id)->delete();
+                $order->delete();
+            }
+        }, 3);
+    }
+
+    /**
      * Historical backfill for previously paid orders.
      * Never use this for new MMQR callback payments.
      */
