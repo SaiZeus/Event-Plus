@@ -1595,64 +1595,42 @@ private function syncGroupBuys(
         }
 
         DB::transaction(function () use ($id) {
-            $attendee = Attendee::with('ticketCategory', 'order')
-                ->lockForUpdate()
-                ->findOrFail($id);
-
+            $attendee = Attendee::with('ticketCategory')->findOrFail($id);
             $category = $attendee->ticketCategory;
-            $order = $attendee->order;
 
-            // Recalculate every category that could be affected.
-            $affectedCategoryIds = [];
+            // Lock the order first, the same as the fulfillment service does.
+            $order = \App\Models\Order::whereKey($attendee->order_id)
+                ->lockForUpdate()
+                ->first();
 
-            if ($category) {
-                $affectedCategoryIds[] = $category->id;
-            }
+            $affectedCategoryIds = $order
+                ? $order->attendees()->pluck('ticket_category_id')->all()
+                : [];
+            $affectedCategoryIds[] = $attendee->ticket_category_id;
+            $affectedCategoryIds = array_unique(array_filter($affectedCategoryIds));
+
+            // Work out the new total before anything is deleted.
+            $newTotal = 0;
 
             if ($order) {
-                $affectedCategoryIds = array_merge(
-                    $affectedCategoryIds,
-                    $order->attendees()->pluck('ticket_category_id')->all()
-                );
-
-                $affectedCategoryIds = array_values(
-                    array_unique(array_filter($affectedCategoryIds))
-                );
-
-                // Preserve existing revenue adjustment behavior.
-                $ticketPrice = (strtolower((string) $attendee->nationality) === 'foreigner')
+                $ticketPrice = strtolower((string) $attendee->nationality) === 'foreigner'
                     ? ($category->foreign_price ?? $category->local_price ?? 0)
                     : ($category->local_price ?? 0);
 
                 // Extra Persons paid one flat price each, not the category price.
-                $isExtraPerson = $attendee->registration_type === 'extra_person';
-
-                if ($isExtraPerson) {
+                if ($attendee->registration_type === 'extra_person') {
                     $ticketPrice = (float) $order->total_amount / max(1, $order->attendees()->count());
                 }
 
-                $newTotal = max(
-                    0,
-                    (float) $order->total_amount - (float) $ticketPrice
-                );
+                $newTotal = max(0, (float) $order->total_amount - (float) $ticketPrice);
+            }
 
-                $hasOtherAttendees = $order->attendees()
-                    ->where('id', '!=', $attendee->id)
-                    ->exists();
+            // Handles T-shirt stock and reservations, and deletes an empty order.
+            app(\App\Services\OrderTshirtFulfillmentService::class)
+                ->deleteAttendee($attendee);
 
-                // Delete attendee first.
-                $attendee->delete();
-
-                // A free Extra Person order must stay while it still has attendees.
-                if (!$hasOtherAttendees || (!$isExtraPerson && $newTotal <= 0)) {
-                    $order->delete();
-                } else {
-                    $order->update([
-                        'total_amount' => $newTotal,
-                    ]);
-                }
-            } else {
-                $attendee->delete();
+            if ($order && \App\Models\Order::whereKey($order->id)->exists()) {
+                $order->update(['total_amount' => $newTotal]);
             }
 
             // Recalculate tickets_sold for affected categories.
