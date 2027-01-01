@@ -28,6 +28,9 @@ trait BuildsAttendeeReport
     protected array $sponsorCache = [];
     protected array $extraPriceCache = [];
 
+    /** attendee id => purchase number (1 = first buyer in the whole event). */
+    protected array $purchaseNumbers = [];
+
     /* =========================================================
        LOOK
     ========================================================= */
@@ -68,6 +71,7 @@ trait BuildsAttendeeReport
     {
         // key => [heading, width]. Order here MUST match attendeeRow().
         return [
+            'no'              => ['No.', 12],
             'reg_code'        => ['Reg Code', 16],
             'name'            => ['Runner Name', 26],
             'father'          => ['Father Name', 24],
@@ -140,34 +144,37 @@ trait BuildsAttendeeReport
         return ['paid', 'approved', 'completed'];
     }
 
-    /** Paid attendees of an event (optionally one category), sorted by ticket number. */
+    /**
+     * Paid attendees of an event (optionally one category), earliest buyer first.
+     * Numbers are counted across the whole event, the same as the attendees page.
+     */
     protected function paidAttendees(Event $event, $categoryId = null): Collection
     {
-        $query = Attendee::with(['ticketCategory', 'promoCode', 'order'])
+        $all = Attendee::with(['ticketCategory', 'promoCode', 'order'])
             ->whereHas('ticketCategory', function ($q) use ($event) {
                 $q->where('event_id', $event->id);
             })
             ->whereHas('order', function ($q) {
                 $q->whereIn(DB::raw('LOWER(payment_status)'), $this->paidStatuses());
-            });
+            })
+            ->get()
+            ->sortBy(function (Attendee $a) {
+                // Extra Persons use their own registration time, everyone else the order time.
+                $boughtAt = $this->isExtra($a)
+                    ? $a->created_at
+                    : ($a->order?->created_at ?? $a->created_at);
+
+                return sprintf('%012d-%012d', $boughtAt?->getTimestamp() ?? 0, $a->id);
+            })
+            ->values();
+
+        $this->purchaseNumbers = $all->pluck('id')->flip()->map(fn ($i) => $i + 1)->all();
 
         if (! is_null($categoryId)) {
-            $query->where('ticket_category_id', $categoryId);
+            $all = $all->where('ticket_category_id', $categoryId)->values();
         }
 
-        return $query->get()->sort(function ($a, $b) {
-            preg_match('/(\d+)/', (string) ($a->ticket_code ?? ''), $matchA);
-            preg_match('/(\d+)/', (string) ($b->ticket_code ?? ''), $matchB);
-
-            $numA = isset($matchA[1]) ? (int) $matchA[1] : PHP_INT_MAX;
-            $numB = isset($matchB[1]) ? (int) $matchB[1] : PHP_INT_MAX;
-
-            if ($numA === $numB) {
-                return ((int) $a->id) <=> ((int) $b->id);
-            }
-
-            return $numA <=> $numB;
-        })->values();
+        return $all;
     }
 
     /* =========================================================
@@ -394,6 +401,7 @@ trait BuildsAttendeeReport
         $sponsor = $this->sponsorOf($attendee);
 
         return [
+            $this->purchaseNumbers[$attendee->id] ?? '',
             (string) ($attendee->ticket_code ?? ''),
             (string) ($attendee->full_name ?? ''),
             (string) ($attendee->father_name ?? ''),
@@ -689,6 +697,12 @@ trait BuildsAttendeeReport
                 'font' => ['size' => 9, 'color' => ['argb' => $c['ink']]],
                 'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['argb' => $c['line']]]],
                 'alignment' => ['vertical' => Alignment::VERTICAL_TOP, 'wrapText' => true],
+            ]);
+
+            // Purchase number
+            $sheet->getStyle($range('no'))->applyFromArray([
+                'font' => ['bold' => true],
+                'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],
             ]);
 
             // Reg code and name stand out

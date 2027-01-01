@@ -9,6 +9,19 @@
 @php
     $isEventAdmin = auth('admin')->user()->isEventAdmin();
 
+    // PURCHASE ORDER: earliest buyer first, all categories mixed.
+    // Guests use their own registration time, everyone else the order time.
+    $attendees = $attendees->sortBy(function ($a) {
+        $boughtAt = $a->registration_type === 'extra_person'
+            ? $a->created_at
+            : ($a->order?->created_at ?? $a->created_at);
+
+        return sprintf('%012d-%012d', $boughtAt?->getTimestamp() ?? 0, $a->id);
+    })->values();
+
+    // Fixed number per runner, so it stays the same when searching or filtering.
+    $purchaseNumbers = $attendees->pluck('id')->flip()->map(fn ($index) => $index + 1);
+
     $categoryGroups = $attendees->groupBy(fn ($a) => $a->ticket_category_id ?? 0);
 
     // GROUP BUY: how many runners came through a group buy order.
@@ -187,6 +200,7 @@
     font-size: 15px; font-weight: 750;
 }
 .ep-att .att-name { margin: 0 0 4px; font-size: 14.5px; font-weight: 700; overflow-wrap: anywhere; }
+.ep-att .att-number { margin-right: 4px; color: var(--ep-accent); font-weight: 800; }
 .ep-att .att-code {
     display: inline-block; padding: 2px 8px; border-radius: 6px; background: var(--ep-accent-soft);
     color: var(--ep-accent-dark); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -632,7 +646,10 @@ $customGroupName = $isGroupBuy
                                     {{ strtoupper(mb_substr($attendee->full_name ?? 'R', 0, 1)) }}
                                 </div>
                                 <div>
-                                    <p class="att-name">{{ $attendee->full_name }}</p>
+                                    <p class="att-name">
+                                        <span class="att-number" title="Purchase order">{{ $purchaseNumbers[$attendee->id] }}.</span>
+                                        {{ $attendee->full_name }}
+                                    </p>
                                     <span class="att-code">{{ $attendee->ticket_code }}</span>
 
                                     @if($isExtraPerson)
